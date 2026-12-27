@@ -1,4 +1,5 @@
 import { ClockIcon } from '../../components/Icons';
+import { formatHours } from '../../engine/scheduleSubtree';
 import type { StudentProfile } from '../../types/plan';
 
 interface StudentCardProps {
@@ -20,7 +21,7 @@ export function StudentCard({ profile }: StudentCardProps) {
             {profile.initials}
           </div>
           <div className="min-w-0">
-            <h2 className="font-display text-[17px] font-bold tracking-[-0.02em] text-ink truncate">
+            <h2 className="font-display text-[17px] font-bold tracking-[-0.02em] text-ink">
               {profile.name}
             </h2>
             <p className="text-[13px] leading-snug text-muted">{profile.role}</p>
@@ -28,12 +29,14 @@ export function StudentCard({ profile }: StudentCardProps) {
         </div>
 
         <span
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-field px-2.5 py-1 text-[12px] font-medium text-ink font-mono-label"
-          title="Original weekly study budget"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-field px-2.5 py-1 text-[11px] font-medium text-ink font-mono-label"
+          title="Original daily study pace"
         >
           <ClockIcon className="h-3.5 w-3.5 text-muted" />
-          <span>{profile.originalHours}h</span>
-          <span className="sr-only">per week originally</span>
+          <span>{formatHours(profile.originalDailyHours)}/d</span>
+          <span className="sr-only">
+            per day ({profile.originalHours} hours per week) originally
+          </span>
         </span>
       </div>
 
@@ -55,7 +58,7 @@ export function StudentCard({ profile }: StudentCardProps) {
 
       <dl className="mt-4 divide-y divide-line border-t border-line text-[13px]">
         <div className="flex items-center justify-between gap-3 py-2.5">
-          <dt className="text-muted">Interest</dt>
+          <dt className="text-muted">Focus</dt>
           <dd className="font-medium text-ink text-right">{profile.interest}</dd>
         </div>
         <div className="flex items-center justify-between gap-3 pt-2.5">

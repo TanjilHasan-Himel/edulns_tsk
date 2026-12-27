@@ -1,50 +1,65 @@
 import {
   ArrowRightIcon,
   CheckIcon,
+  CodeIcon,
   CpuIcon,
+  FilmIcon,
+  FlaskIcon,
   MinusClockIcon,
   PlusIcon,
   TrendingUpIcon,
 } from '../../components/Icons';
-import { MAX_HOURS, MIN_HOURS, SCENARIO_PRESETS } from '../../data/mockPlan';
-import type { ScenarioId } from '../../types/plan';
-import { parseNote } from './parseNote';
+import { parseNote } from '../../engine/parseNote';
+import {
+  MAX_DAILY_HOURS,
+  MIN_DAILY_HOURS,
+  STUDY_DAYS_PER_WEEK,
+  dailyToWeeklyHours,
+  formatHours,
+} from '../../engine/scheduleSubtree';
+import type { BranchKind, TrackConfig } from '../../types/plan';
 
 interface LifeUpdateFormProps {
-  scenarioId: ScenarioId | null;
-  weeklyHours: number;
+  track: TrackConfig;
+  scenarioId: string | null;
+  dailyHours: number;
   note: string;
   noteOpen: boolean;
   isUpdating: boolean;
-  onSelectScenario: (id: ScenarioId, defaultHours: number) => void;
-  onChangeHours: (hours: number) => void;
+  onSelectScenario: (id: string, defaultDailyHours: number) => void;
+  onChangeDailyHours: (hours: number) => void;
   onChangeNote: (note: string) => void;
   onToggleNote: () => void;
   onSubmit: () => void;
 }
 
-function ScenarioIcon({ id }: { id: ScenarioId }) {
-  if (id === 'robotics') return <CpuIcon className="h-4 w-4 shrink-0" />;
-  if (id === 'more-time') return <TrendingUpIcon className="h-4 w-4 shrink-0" />;
+function BranchScenarioIcon({ branch }: { branch: BranchKind }) {
+  if (branch === 'robotics') return <CpuIcon className="h-4 w-4 shrink-0" />;
+  if (branch === 'backend') return <CodeIcon className="h-4 w-4 shrink-0" />;
+  if (branch === 'chemistry') return <FlaskIcon className="h-4 w-4 shrink-0" />;
+  if (branch === 'video') return <FilmIcon className="h-4 w-4 shrink-0" />;
+  if (branch === 'practice') return <TrendingUpIcon className="h-4 w-4 shrink-0" />;
   return <MinusClockIcon className="h-4 w-4 shrink-0" />;
 }
 
 export function LifeUpdateForm({
+  track,
   scenarioId,
-  weeklyHours,
+  dailyHours,
   note,
   noteOpen,
   isUpdating,
   onSelectScenario,
-  onChangeHours,
+  onChangeDailyHours,
   onChangeNote,
   onToggleNote,
   onSubmit,
 }: LifeUpdateFormProps) {
   const noteIntent = parseNote(note);
-  const sliderPercent = ((weeklyHours - MIN_HOURS) / (MAX_HOURS - MIN_HOURS)) * 100;
-  const noteOverridesScenario =
-    Boolean(scenarioId) && Boolean(noteIntent.track);
+  const weeklyHours = dailyToWeeklyHours(dailyHours);
+  const sliderPercent =
+    ((dailyHours - MIN_DAILY_HOURS) / (MAX_DAILY_HOURS - MIN_DAILY_HOURS)) * 100;
+  const noteOverridesScenario = Boolean(scenarioId) && Boolean(noteIntent.branch);
 
   return (
     <form
@@ -60,7 +75,7 @@ export function LifeUpdateForm({
           Life update
         </h2>
         <p className="mt-1 text-[13px] text-muted">
-          What&apos;s changed for you lately?
+          Shift your goal or daily pace to re-route the timeline.
         </p>
       </div>
 
@@ -70,14 +85,14 @@ export function LifeUpdateForm({
         </legend>
 
         <div className="mt-2 space-y-2">
-          {SCENARIO_PRESETS.map((preset) => {
+          {track.scenarios.map((preset) => {
             const active = scenarioId === preset.id;
             return (
               <button
                 key={preset.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => onSelectScenario(preset.id, preset.hours)}
+                onClick={() => onSelectScenario(preset.id, preset.dailyHours)}
                 className={`group flex w-full min-w-0 items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-all duration-150 active:scale-[0.985] disabled:opacity-60 ${
                   active
                     ? 'border-line-strong bg-sage-bg text-ink shadow-[0_1px_4px_rgba(57,75,28,0.08)]'
@@ -92,7 +107,7 @@ export function LifeUpdateForm({
                         : 'bg-field text-muted group-hover:text-ink'
                     }`}
                   >
-                    <ScenarioIcon id={preset.id} />
+                    <BranchScenarioIcon branch={preset.branchHint} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[14px] font-semibold leading-tight">
@@ -121,38 +136,40 @@ export function LifeUpdateForm({
       </fieldset>
 
       <div className="mt-5 border-t border-line pt-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <label
-            htmlFor="weekly-hours"
+            htmlFor="daily-hours"
             className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted font-mono-label"
           >
-            Weekly study time
+            Daily study pace
           </label>
           <span className="rounded-full border border-line bg-field px-2.5 py-0.5 text-[12px] font-medium text-ink font-mono-label tabular-nums">
-            {weeklyHours} h / wk
+            {formatHours(dailyHours)}/d · {formatHours(weeklyHours)}/wk
           </span>
         </div>
 
         <div className="mt-3 flex items-center gap-2.5">
           <button
             type="button"
-            disabled={isUpdating || weeklyHours <= MIN_HOURS}
-            onClick={() => onChangeHours(Math.max(MIN_HOURS, weeklyHours - 1))}
-            aria-label="Decrease weekly study hours"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-paper text-ink transition hover:border-line-strong hover:bg-field active:scale-95 disabled:opacity-40"
+            disabled={isUpdating || dailyHours <= MIN_DAILY_HOURS}
+            onClick={() =>
+              onChangeDailyHours(Math.max(MIN_DAILY_HOURS, dailyHours - 0.5))
+            }
+            aria-label="Decrease daily study hours"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-paper text-ink transition hover:border-line-strong hover:bg-field active:scale-95 disabled:opacity-40"
           >
             −
           </button>
 
           <input
-            id="weekly-hours"
+            id="daily-hours"
             type="range"
-            min={MIN_HOURS}
-            max={MAX_HOURS}
-            step={1}
-            value={weeklyHours}
+            min={MIN_DAILY_HOURS}
+            max={MAX_DAILY_HOURS}
+            step={0.5}
+            value={dailyHours}
             disabled={isUpdating}
-            onChange={(e) => onChangeHours(Number(e.target.value))}
+            onChange={(e) => onChangeDailyHours(Number(e.target.value))}
             className="hours-slider w-full"
             style={{
               background: `linear-gradient(to right, #222920 0%, #222920 ${sliderPercent}%, #dce0d3 ${sliderPercent}%, #dce0d3 100%)`,
@@ -161,19 +178,21 @@ export function LifeUpdateForm({
 
           <button
             type="button"
-            disabled={isUpdating || weeklyHours >= MAX_HOURS}
-            onClick={() => onChangeHours(Math.min(MAX_HOURS, weeklyHours + 1))}
-            aria-label="Increase weekly study hours"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-paper text-ink transition hover:border-line-strong hover:bg-field active:scale-95 disabled:opacity-40"
+            disabled={isUpdating || dailyHours >= MAX_DAILY_HOURS}
+            onClick={() =>
+              onChangeDailyHours(Math.min(MAX_DAILY_HOURS, dailyHours + 0.5))
+            }
+            aria-label="Increase daily study hours"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-paper text-ink transition hover:border-line-strong hover:bg-field active:scale-95 disabled:opacity-40"
           >
             +
           </button>
         </div>
 
-        <div className="mt-1.5 flex justify-between px-10 text-[11px] text-muted font-mono-label">
-          <span>{MIN_HOURS}h</span>
-          <span>12h base</span>
-          <span>{MAX_HOURS}h</span>
+        <div className="mt-1.5 flex justify-between px-11 text-[11px] text-muted font-mono-label">
+          <span>0.5h</span>
+          <span>{STUDY_DAYS_PER_WEEK} days/wk</span>
+          <span>6h/d</span>
         </div>
       </div>
 
@@ -203,7 +222,9 @@ export function LifeUpdateForm({
         <div
           aria-hidden={!noteOpen}
           className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
-            noteOpen ? 'grid-rows-[1fr] opacity-100 mt-2.5' : 'grid-rows-[0fr] opacity-0 invisible pointer-events-none'
+            noteOpen
+              ? 'mt-2.5 grid-rows-[1fr] opacity-100'
+              : 'pointer-events-none invisible grid-rows-[0fr] opacity-0'
           }`}
         >
           <div className="overflow-hidden">
@@ -217,17 +238,19 @@ export function LifeUpdateForm({
               tabIndex={noteOpen ? 0 : -1}
               disabled={isUpdating || !noteOpen}
               onChange={(e) => onChangeNote(e.target.value)}
-              placeholder="e.g. I'd like to try Arduino, Figma, or testing"
+              placeholder={track.notePlaceholder}
               className="w-full resize-none rounded-xl border border-line bg-field/60 px-3 py-2 text-[13px] text-ink placeholder:text-muted/70 transition focus:border-ink focus:bg-paper focus:outline-none"
             />
             <p className="mt-1.5 text-[12px] text-muted">
               {noteIntent.topics.length > 0
                 ? `Detected focus: ${noteIntent.topics.join(', ')}.${
-                    noteOverridesScenario ? ' Overrides scenario focus.' : ' Hours follow the slider above.'
+                    noteOverridesScenario
+                      ? ' Overrides scenario focus.'
+                      : ' Pace follows the slider above.'
                   }`
                 : noteIntent.hasUnmatchedText
-                  ? 'Demo recognizes robotics/Arduino, Figma/design, and testing.'
-                  : 'Optional: mention robotics, Arduino, Figma, or testing.'}
+                  ? track.noteHint
+                  : track.noteHint}
             </p>
           </div>
         </div>
@@ -244,12 +267,12 @@ export function LifeUpdateForm({
               className="h-4 w-4 animate-spin rounded-full border-2 border-ink/25 border-t-ink"
               aria-hidden="true"
             />
-            <span>Adjusting your route…</span>
+            <span>Re-routing timeline…</span>
           </>
         ) : (
           <>
             <span>Update my plan</span>
-            <ArrowRightIcon className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+            <ArrowRightIcon className="h-4 w-4" />
           </>
         )}
       </button>
