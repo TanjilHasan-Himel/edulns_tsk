@@ -1,0 +1,33 @@
+# AI Workflow Reflection
+
+> **Note:** Replace the placeholders below in **your own honest everyday words** before submitting (per the EduLens assessment instructions).
+
+## 1. Why did you use AI?
+<!-- Which parts did you ask AI to help with, and which parts did you decide or design on your own? Tell us why. -->
+
+- **What I asked AI to help with:** ...
+- **What I decided/designed myself:** ...
+
+## 2. How did you use AI to think through the problem?
+<!-- Share 2–3 real examples (including actual prompts you typed) showing how you used AI to brainstorm UI ideas, plan your React state, or solve tricky bugs. Also share at least one AI suggestion you disagreed with or rewrote, and explain why. -->
+
+### Example 1
+- **Prompt I typed:** `...`
+- **How it helped:** ...
+
+### Example 2
+- **Prompt I typed:** `...`
+- **How it helped:** ...
+
+### One suggestion I changed or disagreed with
+- **What AI suggested:** ...
+- **What I did instead and why:** ...
+
+## 3. How will you go forward from here?
+<!-- Imagine you join EduLens next week and we connect your page to a real backend for thousands of students. What would break or feel slow first, and what 2–3 improvements would you build next? -->
+
+- **What would break/feel slow first:** ...
+- **Next 2–3 improvements I'd build:**
+  1. ...
+  2. ...
+  3. ...
