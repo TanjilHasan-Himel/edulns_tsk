@@ -1,33 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RouteIcon } from './components/Icons';
 import { SectionLabel } from './components/SectionLabel';
-import {
-  INITIAL_EXAMPLE_SCENARIO,
-  SCENARIO_PRESETS,
-  STUDENT_PROFILE,
-} from './data/mockPlan';
+import { TRACK_BY_ID } from './data/tracks';
 import { adaptPlan } from './engine/adaptPlan';
+import { formatHours } from './engine/scheduleSubtree';
 import { RouteHero } from './features/hero/RouteHero';
 import { LifeUpdateForm } from './features/life-update/LifeUpdateForm';
 import { AddStepModal } from './features/plan-comparison/AddStepModal';
 import { PlanPanel } from './features/plan-comparison/PlanPanel';
 import { StudentCard } from './features/profile/StudentCard';
+import { TrackSwitcher } from './features/profile/TrackSwitcher';
 import type {
+  DomainTrackId,
   LearningStep,
   LifeUpdateInput,
-  ScenarioId,
   UserChoices,
   ViewMode,
 } from './types/plan';
-
-const INITIAL_PRESET = SCENARIO_PRESETS.find((p) => p.id === INITIAL_EXAMPLE_SCENARIO)!;
-
-const INITIAL_UPDATE: LifeUpdateInput = {
-  scenarioId: INITIAL_PRESET.id,
-  weeklyHours: INITIAL_PRESET.hours,
-  note: '',
-  isExample: true,
-};
 
 const EMPTY_CHOICES: UserChoices = {
   pinnedIds: [],
@@ -35,21 +24,66 @@ const EMPTY_CHOICES: UserChoices = {
   customSteps: [],
 };
 
-export default function App() {
-  // Draft inputs (controlled by Life Update form)
-  const [draftScenarioId, setDraftScenarioId] = useState<ScenarioId | null>(
-    INITIAL_PRESET.id
+const INITIAL_CHOICES_BY_TRACK: Record<DomainTrackId, UserChoices> = {
+  frontend: { ...EMPTY_CHOICES },
+  'python-backend': { ...EMPTY_CHOICES },
+  'hsc-chemistry': { ...EMPTY_CHOICES },
+  'video-editing': { ...EMPTY_CHOICES },
+};
+
+function getInitialUpdate(trackId: DomainTrackId): LifeUpdateInput {
+  const track = TRACK_BY_ID[trackId];
+  const examplePreset = track.scenarios.find(
+    (s) => s.id === track.defaultExampleScenarioId
   );
-  const [draftHours, setDraftHours] = useState<number>(INITIAL_PRESET.hours);
+
+  if (examplePreset) {
+    return {
+      scenarioId: examplePreset.id,
+      dailyHours: examplePreset.dailyHours,
+      note: '',
+      isExample: true,
+      isReset: false,
+    };
+  }
+
+  return {
+    scenarioId: null,
+    dailyHours: track.profile.originalDailyHours,
+    note: '',
+    isExample: false,
+    isReset: true,
+  };
+}
+
+export default function App() {
+  const [activeTrackId, setActiveTrackId] = useState<DomainTrackId>('frontend');
+  const activeTrack = TRACK_BY_ID[activeTrackId];
+
+  const [draftScenarioId, setDraftScenarioId] = useState<string | null>(
+    () => getInitialUpdate('frontend').scenarioId
+  );
+  const [draftDailyHours, setDraftDailyHours] = useState<number>(
+    () => getInitialUpdate('frontend').dailyHours
+  );
   const [draftNote, setDraftNote] = useState<string>('');
   const [noteOpen, setNoteOpen] = useState<boolean>(false);
 
-  // Committed state driving the plan & hero
-  const [appliedUpdate, setAppliedUpdate] = useState<LifeUpdateInput>(INITIAL_UPDATE);
-  const [choices, setChoices] = useState<UserChoices>(EMPTY_CHOICES);
+  const [appliedByTrack, setAppliedByTrack] = useState<
+    Record<DomainTrackId, LifeUpdateInput>
+  >({
+    frontend: getInitialUpdate('frontend'),
+    'python-backend': getInitialUpdate('python-backend'),
+    'hsc-chemistry': getInitialUpdate('hsc-chemistry'),
+    'video-editing': getInitialUpdate('video-editing'),
+  });
 
-  // UI state
+  const [choicesByTrack, setChoicesByTrack] = useState<
+    Record<DomainTrackId, UserChoices>
+  >(INITIAL_CHOICES_BY_TRACK);
+
   const [viewMode, setViewMode] = useState<ViewMode>('compare');
+  const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [isUpdating, setIsUpdating] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [routeVersion, setRouteVersion] = useState(1);
@@ -63,9 +97,12 @@ export default function App() {
     };
   }, []);
 
+  const appliedUpdate = appliedByTrack[activeTrackId];
+  const activeChoices = choicesByTrack[activeTrackId];
+
   const plan = useMemo(
-    () => adaptPlan(appliedUpdate, choices),
-    [appliedUpdate, choices]
+    () => adaptPlan(activeTrack, appliedUpdate, activeChoices),
+    [activeTrack, appliedUpdate, activeChoices]
   );
 
   const currentPinnedHours = useMemo(
@@ -76,9 +113,31 @@ export default function App() {
     [plan.updatedSteps]
   );
 
-  const handleSelectScenario = (id: ScenarioId, defaultHours: number) => {
+  const updateCurrentChoices = (
+    updater: (prev: UserChoices) => UserChoices
+  ) => {
+    setChoicesByTrack((prev) => ({
+      ...prev,
+      [activeTrackId]: updater(prev[activeTrackId]),
+    }));
+  };
+
+  const handleSelectTrack = (trackId: DomainTrackId) => {
+    if (trackId === activeTrackId || isUpdating) return;
+    const savedApplied = appliedByTrack[trackId];
+    setActiveTrackId(trackId);
+    setDraftScenarioId(savedApplied.scenarioId);
+    setDraftDailyHours(savedApplied.dailyHours);
+    setDraftNote(savedApplied.note);
+    setNoteOpen(Boolean(savedApplied.note.trim()));
+    setExpandedIds([]);
+    setRouteVersion((v) => v + 1);
+    setAnnouncement(`Switched to ${TRACK_BY_ID[trackId].label} track.`);
+  };
+
+  const handleSelectScenario = (id: string, defaultDailyHours: number) => {
     setDraftScenarioId(id);
-    setDraftHours(defaultHours);
+    setDraftDailyHours(defaultDailyHours);
   };
 
   const handleApplyUpdate = () => {
@@ -86,30 +145,34 @@ export default function App() {
 
     const nextUpdate: LifeUpdateInput = {
       scenarioId: draftScenarioId,
-      weeklyHours: draftHours,
+      dailyHours: draftDailyHours,
       note: draftNote,
       isExample: false,
       isReset: false,
     };
 
+    const trackSnapshot = activeTrack;
+    const choicesSnapshot = activeChoices;
+    const trackIdSnapshot = activeTrackId;
+
     setIsUpdating(true);
-    setAnnouncement('Adjusting your learning plan.');
+    setAnnouncement('Re-routing your timeline.');
 
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => {
-      setAppliedUpdate(nextUpdate);
+      setAppliedByTrack((prev) => ({ ...prev, [trackIdSnapshot]: nextUpdate }));
       setRouteVersion((v) => v + 1);
       setIsUpdating(false);
 
-      const preview = adaptPlan(nextUpdate, choices);
+      const preview = adaptPlan(trackSnapshot, nextUpdate, choicesSnapshot);
       setAnnouncement(
-        `Plan updated for ${preview.weeklyHours} hours per week. ${preview.updatedSteps.length} steps recommended.`
+        `Plan updated to ${formatHours(preview.dailyHours)} per day. ${preview.updatedSteps.length} ${preview.updatedSteps.length === 1 ? 'step' : 'steps'} across ${preview.estimatedDays} ${preview.estimatedDays === 1 ? 'study day' : 'study days'}.`
       );
-    }, 450);
+    }, 420);
   };
 
   const handleTogglePin = (id: string) => {
-    setChoices((prev) => {
+    updateCurrentChoices((prev) => {
       const exists = prev.pinnedIds.includes(id);
       const pinnedIds = exists
         ? prev.pinnedIds.filter((item) => item !== id)
@@ -121,34 +184,48 @@ export default function App() {
 
   const handleSkip = (id: string) => {
     const target = plan.updatedSteps.find((s) => s.id === id);
-    setChoices((prev) => ({
+    updateCurrentChoices((prev) => ({
       ...prev,
       pinnedIds: prev.pinnedIds.filter((item) => item !== id),
       skippedIds: prev.skippedIds.includes(id)
         ? prev.skippedIds
         : [...prev.skippedIds, id],
     }));
+    setExpandedIds((prev) => prev.filter((item) => item !== id));
     if (target) {
-      setAnnouncement(`${target.title} skipped. You can restore it below the plan.`);
+      setAnnouncement(`${target.title} pruned. You can restore it below the plan.`);
     }
   };
 
   const handleRestore = (id: string) => {
-    setChoices((prev) => ({
+    updateCurrentChoices((prev) => ({
       ...prev,
       skippedIds: prev.skippedIds.filter((item) => item !== id),
     }));
-    setAnnouncement('Step restored to your learning plan.');
+    setAnnouncement('Step restored to your active timeline.');
+  };
+
+  const handleToggleExpand = (id: string) => {
+    setExpandedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
   };
 
   const handleAddCustomStep = (step: LearningStep) => {
-    setChoices((prev) => ({
+    updateCurrentChoices((prev) => ({
       ...prev,
       customSteps: [...prev.customSteps, step],
       pinnedIds: [step.id, ...prev.pinnedIds],
       skippedIds: prev.skippedIds.filter((id) => id !== step.id),
     }));
-    setAppliedUpdate((prev) => ({ ...prev, isExample: false, isReset: false }));
+    setAppliedByTrack((prev) => ({
+      ...prev,
+      [activeTrackId]: {
+        ...prev[activeTrackId],
+        isExample: false,
+        isReset: false,
+      },
+    }));
     setRouteVersion((v) => v + 1);
     setAnnouncement(`${step.title} added and pinned to your route.`);
   };
@@ -157,19 +234,23 @@ export default function App() {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     setIsUpdating(false);
     setDraftScenarioId(null);
-    setDraftHours(STUDENT_PROFILE.originalHours);
+    setDraftDailyHours(activeTrack.profile.originalDailyHours);
     setDraftNote('');
     setNoteOpen(false);
-    setChoices(EMPTY_CHOICES);
-    setAppliedUpdate({
-      scenarioId: null,
-      weeklyHours: STUDENT_PROFILE.originalHours,
-      note: '',
-      isExample: false,
-      isReset: true,
-    });
+    setExpandedIds([]);
+    updateCurrentChoices(() => ({ ...EMPTY_CHOICES }));
+    setAppliedByTrack((prev) => ({
+      ...prev,
+      [activeTrackId]: {
+        scenarioId: null,
+        dailyHours: activeTrack.profile.originalDailyHours,
+        note: '',
+        isExample: false,
+        isReset: true,
+      },
+    }));
     setRouteVersion((v) => v + 1);
-    setAnnouncement('Original 12-hour learning plan restored.');
+    setAnnouncement(`Original ${activeTrack.label} plan restored.`);
   };
 
   return (
@@ -181,8 +262,8 @@ export default function App() {
         Skip to planner
       </a>
 
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur-sm">
+      {/* Liquid Glass Sticky Header */}
+      <header className="glass-bar sticky top-0 z-30 border-b">
         <div className="mx-auto flex min-h-[64px] max-w-[1328px] items-center justify-between gap-4 px-5 sm:px-8">
           <a
             href="#top"
@@ -194,7 +275,7 @@ export default function App() {
             <span>EduLens</span>
           </a>
 
-          <span className="inline-flex items-center gap-2 rounded-full border border-line bg-field px-3 py-1 text-[11px] font-medium uppercase tracking-[0.12em] text-ink font-mono-label">
+          <span className="glass-pill inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-medium uppercase tracking-[0.12em] text-ink font-mono-label">
             <span className="h-2 w-2 rounded-full bg-[#4b7d14]" aria-hidden="true" />
             Planner Demo
           </span>
@@ -202,40 +283,52 @@ export default function App() {
       </header>
 
       {/* Hero Banner */}
-      <RouteHero plan={plan} routeVersion={routeVersion} />
+      <RouteHero
+        track={activeTrack}
+        plan={plan}
+        routeVersion={routeVersion}
+      />
 
-      {/* Main Workspace */}
+      {/* Main Workspace — Proportional 4 : 8 Ratio Grid */}
       <main
         id="workspace"
         className="mx-auto w-full max-w-[1328px] flex-1 px-5 py-8 sm:px-8 lg:py-10"
       >
-        <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-[minmax(300px,0.82fr)_minmax(0,2fr)]">
-          <aside className="space-y-4">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12 xl:gap-8">
+          <aside className="min-w-0 space-y-4 lg:col-span-4">
             <SectionLabel index="01" label="Student setup" />
-            <StudentCard profile={STUDENT_PROFILE} />
+            <TrackSwitcher
+              activeTrackId={activeTrackId}
+              disabled={isUpdating}
+              onSelectTrack={handleSelectTrack}
+            />
+            <StudentCard profile={activeTrack.profile} />
             <LifeUpdateForm
+              track={activeTrack}
               scenarioId={draftScenarioId}
-              weeklyHours={draftHours}
+              dailyHours={draftDailyHours}
               note={draftNote}
               noteOpen={noteOpen}
               isUpdating={isUpdating}
               onSelectScenario={handleSelectScenario}
-              onChangeHours={setDraftHours}
+              onChangeDailyHours={setDraftDailyHours}
               onChangeNote={setDraftNote}
               onToggleNote={() => setNoteOpen((open) => !open)}
               onSubmit={handleApplyUpdate}
             />
           </aside>
 
-          <div>
-            <SectionLabel index="02" label="Route comparison" />
+          <div className="min-w-0 lg:col-span-8">
+            <SectionLabel index="02" label="Route & timeline" />
             <PlanPanel
               plan={plan}
-              profile={STUDENT_PROFILE}
+              profile={activeTrack.profile}
               viewMode={viewMode}
+              expandedIds={expandedIds}
               isUpdating={isUpdating}
               isExample={Boolean(appliedUpdate.isExample)}
               onChangeView={setViewMode}
+              onToggleExpand={handleToggleExpand}
               onTogglePin={handleTogglePin}
               onSkip={handleSkip}
               onRestore={handleRestore}

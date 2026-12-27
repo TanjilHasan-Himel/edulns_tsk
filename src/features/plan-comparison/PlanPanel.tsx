@@ -1,12 +1,15 @@
 import {
   AlertIcon,
+  BranchIcon,
   ColumnsIcon,
-  MapIcon,
+  LockIcon,
   PinIcon,
   PlusIcon,
   RotateCcwIcon,
   SparkIcon,
+  UnlockIcon,
 } from '../../components/Icons';
+import { formatHours } from '../../engine/scheduleSubtree';
 import type { PlanResult, StudentProfile, ViewMode } from '../../types/plan';
 import { RoadmapView } from './RoadmapView';
 import { StepCard } from './StepCard';
@@ -15,9 +18,11 @@ interface PlanPanelProps {
   plan: PlanResult;
   profile: StudentProfile;
   viewMode: ViewMode;
+  expandedIds: string[];
   isUpdating: boolean;
   isExample: boolean;
   onChangeView: (mode: ViewMode) => void;
+  onToggleExpand: (id: string) => void;
   onTogglePin: (id: string) => void;
   onSkip: (id: string) => void;
   onRestore: (id: string) => void;
@@ -29,9 +34,11 @@ export function PlanPanel({
   plan,
   profile,
   viewMode,
+  expandedIds,
   isUpdating,
   isExample,
   onChangeView,
+  onToggleExpand,
   onTogglePin,
   onSkip,
   onRestore,
@@ -41,14 +48,17 @@ export function PlanPanel({
   const isOverBudget = plan.overBudgetHours > 0;
   const meterRatio = Math.min(
     100,
-    plan.weeklyHours > 0 ? Math.round((plan.scheduledHours / plan.weeklyHours) * 100) : 0
+    plan.weeklyHours > 0
+      ? Math.round((plan.scheduledHours / plan.weeklyHours) * 100)
+      : 0
   );
+  const expandedSet = new Set(expandedIds);
 
   return (
     <section
       aria-label="Learning plan comparison"
       aria-busy={isUpdating}
-      className="rounded-2xl border border-line bg-paper p-5 shadow-[0_1px_2px_rgba(34,41,32,0.03)] sm:p-6"
+      className="min-w-0 rounded-2xl border border-line bg-paper p-5 shadow-[0_1px_2px_rgba(34,41,32,0.03)] sm:p-6"
     >
       {/* Panel Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -57,17 +67,17 @@ export function PlanPanel({
             Learning plan
           </h2>
           <p className="mt-1 text-[14px] text-muted">
-            See what stays, what&apos;s new, and what can wait.
+            See what stays, what moves, and expand any step into daily chunks.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             disabled={isUpdating}
             onClick={onReset}
             aria-label="Reset plan and clear custom steps"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-paper px-3.5 py-2 text-[13px] font-semibold text-ink transition hover:border-line-strong hover:bg-field active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-line bg-paper px-3.5 py-2 text-[13px] font-semibold text-ink transition hover:border-line-strong hover:bg-field active:scale-[0.98] disabled:opacity-50"
           >
             <RotateCcwIcon className="h-3.5 w-3.5" />
             Reset plan
@@ -77,7 +87,7 @@ export function PlanPanel({
             type="button"
             disabled={isUpdating}
             onClick={onOpenAddModal}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-lime px-3.5 py-2 font-display text-[13px] font-bold text-ink transition hover:bg-lime-hover active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-lime px-3.5 py-2 font-display text-[13px] font-bold text-ink transition hover:bg-lime-hover active:scale-[0.98] disabled:opacity-50"
           >
             <PlusIcon className="h-4 w-4" />
             Add my step
@@ -115,7 +125,7 @@ export function PlanPanel({
 
             <div>
               <h3 className="font-display text-[15px] font-bold text-ink">
-                {isUpdating ? 'Finding your next steps…' : plan.headline}
+                {isUpdating ? 'Re-routing your timeline…' : plan.headline}
               </h3>
               <p
                 className={`mt-0.5 text-[13px] ${
@@ -123,14 +133,14 @@ export function PlanPanel({
                 }`}
               >
                 {isUpdating
-                  ? 'Checking your interests, available time, and pinned steps.'
+                  ? 'Calculating Day 1–N sub-trees, daily pace, and prerequisite gates.'
                   : plan.subline}
               </p>
             </div>
           </div>
 
           <span className="shrink-0 self-start rounded-full border border-line bg-paper px-3 py-1 text-[12px] font-medium text-ink font-mono-label tabular-nums sm:self-center">
-            {plan.scheduledHours} / {plan.weeklyHours}h
+            {formatHours(plan.scheduledHours)} / {formatHours(plan.weeklyHours)}
           </span>
         </div>
 
@@ -152,21 +162,21 @@ export function PlanPanel({
         </div>
       </div>
 
-      {/* View Toggle: Compare | Roadmap */}
+      {/* Liquid Glass Toggle + Unlock Status */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
         <div
           role="tablist"
           aria-label="Plan display mode"
-          className="inline-flex rounded-xl border border-line bg-field p-1"
+          className="glass-pill glass-refract inline-flex rounded-xl p-1"
         >
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === 'compare'}
             onClick={() => onChangeView('compare')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-all duration-150 ${
+            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-all duration-150 ${
               viewMode === 'compare'
-                ? 'bg-paper text-ink shadow-[0_1px_3px_rgba(34,41,32,0.1)]'
+                ? 'bg-paper text-ink shadow-[0_2px_6px_rgba(34,41,32,0.1)]'
                 : 'text-muted hover:text-ink'
             }`}
           >
@@ -177,28 +187,34 @@ export function PlanPanel({
           <button
             type="button"
             role="tab"
-            aria-selected={viewMode === 'roadmap'}
-            onClick={() => onChangeView('roadmap')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-all duration-150 ${
-              viewMode === 'roadmap'
-                ? 'bg-paper text-ink shadow-[0_1px_3px_rgba(34,41,32,0.1)]'
+            aria-selected={viewMode === 'timeline'}
+            onClick={() => onChangeView('timeline')}
+            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-all duration-150 ${
+              viewMode === 'timeline'
+                ? 'bg-ink text-lime shadow-[0_2px_8px_rgba(34,41,32,0.2)]'
                 : 'text-muted hover:text-ink'
             }`}
           >
-            <MapIcon className="h-3.5 w-3.5" />
-            Roadmap
+            <BranchIcon className="h-3.5 w-3.5" />
+            Timeline
           </button>
         </div>
 
-        <span className="text-[12px] text-muted font-mono-label">
-          {viewMode === 'compare' ? (
-            <>
-              <span className="sm:hidden">Route diff</span>
-              <span className="hidden sm:inline">Side-by-side route diff</span>
-            </>
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium font-mono-label ${
+            plan.milestone.unlocked
+              ? 'border-line-strong bg-sage-badge text-sage-ink'
+              : 'border-amber-border bg-amber-bg text-amber-ink'
+          }`}
+        >
+          {plan.milestone.unlocked ? (
+            <UnlockIcon className="h-3 w-3" />
           ) : (
-            'Visual skill branch map'
+            <LockIcon className="h-3 w-3" />
           )}
+          {plan.milestone.unlocked
+            ? `Unlocked: ${plan.milestone.title}`
+            : `Locked: ${plan.milestone.completedHours}/${plan.milestone.requiredHours}h`}
         </span>
       </div>
 
@@ -207,10 +223,10 @@ export function PlanPanel({
         {viewMode === 'compare' ? (
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             {/* Column A: Original Plan */}
-            <div className="rounded-xl border border-line bg-field/65 p-4">
+            <div className="min-w-0 rounded-xl border border-line bg-field/65 p-4">
               <div className="mb-3.5 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-paper text-[11px] font-bold text-ink font-mono-label border border-line">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-line bg-paper text-[11px] font-bold text-ink font-mono-label">
                     A
                   </span>
                   <h3 className="font-display text-[15px] font-bold text-ink">
@@ -218,7 +234,7 @@ export function PlanPanel({
                   </h3>
                 </div>
                 <span className="text-[12px] text-muted font-mono-label">
-                  {profile.originalHours}h / wk
+                  {formatHours(profile.originalHours)} / wk
                 </span>
               </div>
 
@@ -235,7 +251,7 @@ export function PlanPanel({
             </div>
 
             {/* Column B: Example / Updated Plan */}
-            <div className="rounded-xl border border-line-strong/80 bg-paper p-4">
+            <div className="min-w-0 rounded-xl border border-line-strong/80 bg-paper p-4">
               <div className="mb-3.5 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-lime text-[11px] font-bold text-ink font-mono-label">
@@ -246,7 +262,7 @@ export function PlanPanel({
                   </h3>
                 </div>
                 <span className="text-[12px] text-muted font-mono-label tabular-nums">
-                  {plan.scheduledHours}h / wk
+                  {formatHours(plan.scheduledHours)} · ~{plan.estimatedDays}d
                 </span>
               </div>
 
@@ -280,7 +296,7 @@ export function PlanPanel({
                     No steps scheduled yet
                   </p>
                   <p className="mt-1 text-[13px] text-muted">
-                    Restore a skipped step below, raise your weekly hours, or add your own step.
+                    Restore a skipped step below, raise your daily pace, or add your own step.
                   </p>
                 </div>
               ) : (
@@ -291,7 +307,10 @@ export function PlanPanel({
                       step={step}
                       index={i}
                       variant="updated"
+                      schedule={plan.scheduleByStepId[step.id]}
+                      isExpanded={expandedSet.has(step.id)}
                       disabled={isUpdating}
+                      onToggleExpand={onToggleExpand}
                       onTogglePin={onTogglePin}
                       onSkip={onSkip}
                     />
@@ -334,7 +353,7 @@ export function PlanPanel({
       <p className="mt-4 flex items-center gap-2 border-t border-line pt-3.5 text-[13px] text-muted">
         <PinIcon className="h-3.5 w-3.5 shrink-0 text-ink" />
         <span>
-          Pin a step to keep it on your route when you update your plan.
+          Pin a step to lock it on your route — or switch to Timeline to inspect unlocked milestones.
         </span>
       </p>
     </section>

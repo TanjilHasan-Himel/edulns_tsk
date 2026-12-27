@@ -1,21 +1,19 @@
-import type { PlanResult } from '../../types/plan';
+import { formatHours } from '../../engine/scheduleSubtree';
+import type { PlanResult, TrackConfig } from '../../types/plan';
 
 interface RouteHeroProps {
+  track: TrackConfig;
   plan: PlanResult;
   routeVersion: number;
 }
 
-function getTrackShortLabel(plan: PlanResult): string {
-  if (plan.isBaseline) return 'FRONTEND BASE';
-  if (plan.activeTrack === 'robotics') return 'ROBOTICS';
-  if (plan.activeTrack === 'design') return 'UI / DESIGN';
-  if (plan.activeTrack === 'practice') return 'TESTING';
-  return 'FOCUSED PACE';
+function getHeroBadge(track: TrackConfig, plan: PlanResult): string {
+  const label = plan.detectedTopics[0] ?? track.shortLabel;
+  return `${label.toUpperCase()} · ${formatHours(plan.dailyHours)}/DAY`;
 }
 
-export function RouteHero({ plan, routeVersion }: RouteHeroProps) {
-  const trackLabel = getTrackShortLabel(plan);
-  const newRouteSummary = `${trackLabel} · ${plan.scheduledHours}H`;
+export function RouteHero({ track, plan, routeVersion }: RouteHeroProps) {
+  const badgeText = getHeroBadge(track, plan);
 
   return (
     <section
@@ -33,8 +31,14 @@ export function RouteHero({ plan, routeVersion }: RouteHeroProps) {
         }}
       />
 
-      <div className="relative mx-auto grid max-w-[1328px] grid-cols-1 items-center gap-8 px-5 py-9 sm:px-8 lg:grid-cols-[1.08fr_0.92fr] lg:py-11">
-        <div className="animate-arrive">
+      {/* Ambient radial lime aura behind the glass diagram */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-lime/12 blur-3xl"
+      />
+
+      <div className="relative mx-auto grid max-w-[1328px] grid-cols-1 items-center gap-8 px-5 py-9 sm:px-8 lg:grid-cols-12 lg:py-11">
+        <div className="animate-arrive lg:col-span-7 min-w-0">
           <p className="inline-flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.16em] text-lime font-mono-label">
             <span className="h-px w-6 bg-lime" aria-hidden="true" />
             The adaptive student planner
@@ -47,30 +51,31 @@ export function RouteHero({ plan, routeVersion }: RouteHeroProps) {
             Your learning route<span className="text-lime">.</span>
           </h1>
 
-          <p className="mt-3.5 max-w-[46ch] text-[15px] leading-relaxed text-[#cfd6c9] sm:text-[16px]">
-            When life changes, your plan should too. Update your situation and
-            see what stays, what moves, and why.
+          <p className="mt-3.5 max-w-[50ch] text-[15px] leading-relaxed text-[#cfd6c9] sm:text-[16px]">
+            Branching timelines with day-by-day sub-trees. Switch tracks, tune
+            your daily pace, and see what stays, what pauses, and what unlocks next.
           </p>
 
           <div className="mt-5 flex flex-wrap items-center gap-2.5 text-[12px] font-mono-label">
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-lime">
+            <span className="glass-dark inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-lime">
               <span className="h-2 w-2 rounded-full bg-lime animate-soft-pulse" />
-              LIVE: {newRouteSummary}
+              {badgeText}
             </span>
-            <span className="inline-flex items-center rounded-full border border-white/12 px-3 py-1.5 text-[#cfd6c9]">
-              {plan.counts.added} added · {plan.counts.deferred} deferred
+            <span className="inline-flex items-center rounded-full border border-white/15 px-3 py-1.5 text-[#cfd6c9]">
+              {plan.counts.added} added · {plan.counts.deferred} paused · ~
+              {plan.estimatedDays}d
             </span>
           </div>
         </div>
 
-        {/* Live data-driven SVG branching route diagram */}
-        <div className="relative rounded-2xl border border-white/10 bg-[#1a2019]/80 p-3 sm:p-4">
+        {/* Liquid Glass Live Branching Route Card */}
+        <div className="glass-dark relative rounded-2xl p-3 sm:p-4 lg:col-span-5 min-w-0">
           <svg
-            key={routeVersion}
+            key={`${track.id}-${routeVersion}`}
             viewBox="0 0 460 190"
             className="h-[155px] w-full sm:h-[180px]"
             role="img"
-            aria-label={`Learning route diagram branching from original 12h plan to ${plan.headline}`}
+            aria-label={`Sacred timeline diagram for ${track.label} branching at ${plan.headline}`}
           >
             {/* Grid dots */}
             <g fill="#d9fa79" fillOpacity="0.16">
@@ -81,7 +86,7 @@ export function RouteHero({ plan, routeVersion }: RouteHeroProps) {
               )}
             </g>
 
-            {/* Start → Junction spine */}
+            {/* Start → Nexus spine */}
             <path
               d="M 42 104 L 166 104"
               stroke="#97a393"
@@ -90,7 +95,7 @@ export function RouteHero({ plan, routeVersion }: RouteHeroProps) {
               strokeLinecap="round"
             />
 
-            {/* Dashed original route going down-right */}
+            {/* Dashed paused/original branch */}
             <path
               d="M 166 104 C 228 104, 240 146, 305 146 L 414 146"
               stroke={plan.isBaseline ? '#d9fa79' : '#6c7768'}
@@ -98,10 +103,9 @@ export function RouteHero({ plan, routeVersion }: RouteHeroProps) {
               strokeDasharray={plan.isBaseline ? 'none' : '6 6'}
               fill="none"
               strokeLinecap="round"
-              className="transition-colors duration-300"
             />
 
-            {/* Glowing animated lime new route going up-right */}
+            {/* Glowing animated lime active branch */}
             <path
               d={
                 plan.isBaseline
@@ -115,7 +119,6 @@ export function RouteHero({ plan, routeVersion }: RouteHeroProps) {
               className="animate-route-draw"
             />
 
-            {/* Flowing dash overlay for living "maps" pulse */}
             {!plan.isBaseline && (
               <path
                 d="M 166 104 C 228 104, 242 52, 312 52 L 408 52"
@@ -129,7 +132,6 @@ export function RouteHero({ plan, routeVersion }: RouteHeroProps) {
               />
             )}
 
-            {/* Arrowhead on new route */}
             {!plan.isBaseline && (
               <path
                 d="M 401 44 L 413 52 L 401 60"
@@ -141,7 +143,7 @@ export function RouteHero({ plan, routeVersion }: RouteHeroProps) {
               />
             )}
 
-            {/* Start Node */}
+            {/* Origin Node */}
             <circle cx="42" cy="104" r="7" fill="#fdfdf8" stroke="#222920" strokeWidth="2.5" />
             <text
               x="42"
@@ -152,17 +154,11 @@ export function RouteHero({ plan, routeVersion }: RouteHeroProps) {
               fontFamily="DM Mono, monospace"
               letterSpacing="0.08em"
             >
-              START
+              ORIGIN
             </text>
 
-            {/* Life Update Junction Node */}
-            <circle
-              cx="166"
-              cy="104"
-              r="14"
-              fill="#d9fa79"
-              fillOpacity="0.16"
-            />
+            {/* Nexus Event Halo Node */}
+            <circle cx="166" cy="104" r="15" fill="#d9fa79" className="animate-nexus-halo" />
             <circle cx="166" cy="104" r="7.5" fill="#d9fa79" />
             <text
               x="166"
@@ -173,13 +169,13 @@ export function RouteHero({ plan, routeVersion }: RouteHeroProps) {
               fontFamily="DM Mono, monospace"
               letterSpacing="0.08em"
             >
-              LIFE UPDATE
+              NEXUS
             </text>
 
-            {/* Original route label */}
+            {/* Baseline label */}
             <circle cx="414" cy="146" r="5" fill={plan.isBaseline ? '#d9fa79' : '#6c7768'} />
             <text
-              x="400"
+              x="402"
               y="170"
               textAnchor="end"
               fill={plan.isBaseline ? '#d9fa79' : '#97a393'}
@@ -187,16 +183,16 @@ export function RouteHero({ plan, routeVersion }: RouteHeroProps) {
               fontFamily="DM Mono, monospace"
               letterSpacing="0.06em"
             >
-              ORIGINAL · 12H/WK
+              ORIGINAL · {formatHours(track.profile.originalHours)}/WK
             </text>
 
-            {/* New route label */}
+            {/* Active branch pill */}
             {!plan.isBaseline && (
               <>
                 <rect
-                  x="278"
+                  x="252"
                   y="18"
-                  width="154"
+                  width="180"
                   height="22"
                   rx="11"
                   fill="#d9fa79"
@@ -205,16 +201,16 @@ export function RouteHero({ plan, routeVersion }: RouteHeroProps) {
                   strokeOpacity="0.45"
                 />
                 <text
-                  x="355"
+                  x="342"
                   y="33"
                   textAnchor="middle"
                   fill="#d9fa79"
                   fontSize="10"
                   fontFamily="DM Mono, monospace"
                   fontWeight="500"
-                  letterSpacing="0.06em"
+                  letterSpacing="0.05em"
                 >
-                  {newRouteSummary}
+                  {badgeText}
                 </text>
               </>
             )}

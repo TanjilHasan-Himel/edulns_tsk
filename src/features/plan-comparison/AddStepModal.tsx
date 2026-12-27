@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { CloseIcon, PlusIcon, RouteIcon } from '../../components/Icons';
+import {
+  ChevronDownIcon,
+  CloseIcon,
+  PlusIcon,
+  RouteIcon,
+} from '../../components/Icons';
 import type { LearningStep, StepCategory } from '../../types/plan';
 
 interface AddStepModalProps {
@@ -64,9 +69,7 @@ export function AddStepModal({
       title: cleaned,
       category,
       hours: safeHours,
-      track: 'custom',
-      roadmapLabel: cleaned.length > 16 ? `${cleaned.slice(0, 15)}…` : cleaned,
-      dependsOn: 'skills',
+      branch: 'custom',
       isCustom: true,
     });
 
@@ -79,7 +82,7 @@ export function AddStepModal({
 
   return (
     <div
-      className="animate-backdrop-fade fixed inset-0 z-50 flex items-center justify-center bg-dark/55 p-4 backdrop-blur-[2px]"
+      className="animate-backdrop-fade fixed inset-0 z-50 flex items-center justify-center bg-dark/55 p-4 backdrop-blur-[3px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -88,7 +91,7 @@ export function AddStepModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-step-title"
-        className="animate-modal-pop w-full max-w-[440px] rounded-2xl border border-line bg-paper p-6 shadow-2xl"
+        className="glass-modal animate-modal-pop w-full max-w-[440px] rounded-2xl p-6"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -137,7 +140,7 @@ export function AddStepModal({
                 if (error) setError('');
               }}
               placeholder="e.g. Build a Figma component"
-              className="mt-1.5 w-full rounded-xl border border-line bg-field/50 px-3.5 py-2.5 text-[14px] text-ink placeholder:text-muted/70 transition focus:border-ink focus:bg-paper focus:outline-none"
+              className="mt-1.5 w-full rounded-xl border border-line bg-paper/80 px-3.5 py-2.5 text-[14px] text-ink placeholder:text-muted/70 transition focus:border-ink focus:bg-paper focus:outline-none"
             />
             {error && (
               <p role="alert" className="mt-1.5 text-[12px] font-medium text-amber-ink">
@@ -161,7 +164,7 @@ export function AddStepModal({
                   onChange={(e) =>
                     setCategory(e.target.value as 'Practice' | 'Project' | 'New skill')
                   }
-                  className="w-full appearance-none rounded-xl border border-line bg-field/50 py-2.5 pl-3 pr-9 text-[14px] text-ink transition focus:border-ink focus:bg-paper focus:outline-none"
+                  className="w-full appearance-none rounded-xl border border-line bg-paper/80 py-2.5 pl-3 pr-9 text-[14px] text-ink transition focus:border-ink focus:bg-paper focus:outline-none"
                 >
                   {CUSTOM_CATEGORIES.map((item) => (
                     <option key={item} value={item}>
@@ -169,18 +172,7 @@ export function AddStepModal({
                     </option>
                   ))}
                 </select>
-                <svg
-                  className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
+                <ChevronDownIcon className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               </div>
             </div>
 
@@ -199,7 +191,7 @@ export function AddStepModal({
                 required
                 value={hours}
                 onChange={(e) => setHours(Number(e.target.value))}
-                className="mt-1.5 w-full rounded-xl border border-line bg-field/50 px-3 py-2.5 text-[14px] text-ink font-mono-label tabular-nums transition focus:border-ink focus:bg-paper focus:outline-none"
+                className="mt-1.5 w-full rounded-xl border border-line bg-paper/80 px-3 py-2.5 text-[14px] text-ink font-mono-label tabular-nums transition focus:border-ink focus:bg-paper focus:outline-none"
               />
             </div>
           </div>
@@ -208,7 +200,7 @@ export function AddStepModal({
             className={`rounded-xl border px-3.5 py-2.5 text-[13px] leading-snug transition-colors ${
               overBy > 0
                 ? 'border-amber-border bg-amber-bg text-amber-ink'
-                : 'border-line bg-field text-muted'
+                : 'border-line bg-field/85 text-muted'
             }`}
           >
             {overBy > 0 ? (
