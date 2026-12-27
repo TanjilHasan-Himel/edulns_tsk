@@ -1,0 +1,218 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #f7f8f0;
+  --color-paper: #fdfdf8;
+  --color-field: #f4f5ed;
+  --color-line: #dce0d3;
+  --color-line-strong: #c7d5ac;
+  --color-ink: #222920;
+  --color-dark: #222920;
+  --color-muted: #505a4e;
+  --color-lime: #d9fa79;
+  --color-lime-hover: #cef45e;
+  --color-sage-bg: #f6faed;
+  --color-sage-badge: #e7f3c5;
+  --color-sage-ink: #394b1c;
+  --color-amber-bg: #fbf5e8;
+  --color-amber-border: #e5d2ab;
+  --color-amber-ink: #7d5612;
+  --color-amber-bar: #b87b14;
+
+  --font-display: "Manrope", system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-canvas);
+  }
+
+  :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-label {
+  font-family: var(--font-mono);
+}
+
+/* Range slider matching the EduLens design tokens */
+input[type="range"].hours-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  outline: none;
+}
+
+input[type="range"].hours-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: var(--color-ink);
+  border: 3px solid var(--color-lime);
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(34, 41, 32, 0.25);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+input[type="range"].hours-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+  box-shadow: 0 2px 8px rgba(34, 41, 32, 0.3);
+}
+
+input[type="range"].hours-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: var(--color-ink);
+  border: 3px solid var(--color-lime);
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(34, 41, 32, 0.25);
+  transition: transform 160ms ease;
+}
+
+input[type="range"].hours-slider:disabled::-webkit-slider-thumb {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Subtle purposeful motion */
+@keyframes route-draw {
+  from {
+    stroke-dashoffset: 420;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes route-flow {
+  from {
+    stroke-dashoffset: 28;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes modal-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes backdrop-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes soft-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.65;
+    transform: scale(1.18);
+  }
+}
+
+.animate-route-draw {
+  stroke-dasharray: 420;
+  stroke-dashoffset: 420;
+  animation: route-draw 950ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-route-flow {
+  animation: route-flow 1.4s linear infinite;
+}
+
+.animate-arrive {
+  animation: arrive 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-modal-pop {
+  animation: modal-pop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-backdrop-fade {
+  animation: backdrop-fade 180ms ease-out both;
+}
+
+.animate-soft-pulse {
+  animation: soft-pulse 2.2s ease-in-out infinite;
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #eff1e7 25%, #e5e8da 50%, #eff1e7 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-route-draw,
+  .animate-route-flow,
+  .animate-arrive,
+  .animate-modal-pop,
+  .animate-backdrop-fade,
+  .animate-soft-pulse,
+  .skeleton-shimmer {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+}
