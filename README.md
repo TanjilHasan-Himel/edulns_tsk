@@ -1,6 +1,8 @@
 # EduLens — Adaptive Learning Planner
 
-A single-page interactive demo of **"Google Maps for student journeys"** built with React, TypeScript, and Tailwind CSS. Update a student's situation (interest shift, weekly hours, or custom goal) and immediately see what stays, what changes, and why — in both a side-by-side comparison and a compact roadmap view.
+A single-page interactive demo of **"Google Maps for student journeys"** built with React 19, TypeScript, and Tailwind CSS v4 (zero extra runtime libraries).
+
+Switch across real student domains (**Frontend Web**, **Python → Backend**, **HSC Chemistry**, **Video Editing**), shift daily study pace or goals, expand any milestone into a **Day 1 → Day N sub-tree**, and inspect a **Loki-inspired branching timeline** showing what stays, what pauses, and what unlocks next.
 
 ## Run Locally
 
@@ -9,33 +11,43 @@ npm install
 npm run dev
 ```
 
-Build for production:
+Run checks and production build:
 
 ```bash
+node --experimental-strip-types tests/engine.test.ts
 npm run build
 ```
 
-## What's Inside
+## Key Features
 
-- **Student profile & life update form** — Sample scenarios (`Discovered Robotics`, `More study time`, `Less study time`), `2–20h` weekly budget slider, and optional free-text note matcher (`robotics/Arduino`, `Figma/design`, `testing`).
-- **Clear before & after comparison** — Column `A` (`Original plan`) vs Column `B` (`Example` / `Updated plan`) with status badges (`Retained`, `Added`, `Deferred`, `Skipped`, `Your step`) and a 1-line reason on every step.
-- **Compact roadmap view** — Toggle to a connected skill-branch map (inspired by roadmap.sh) where clicking any node reveals its reason, guide link, and `Pin` / `Skip` / `Restore` actions.
-- **Student controls** — Pin favorite steps across updates, skip & restore steps, add custom steps (`+ Add my step`) with over-budget warnings, and reset to baseline.
-- **Live animated route hero** — Data-driven SVG branching diagram that redraws when the plan changes, respecting `prefers-reduced-motion`.
+- **4 Real Student Tracks** — `Frontend Web` (`Alex Morgan`), `Python → Backend` (`Rafi Ahmed`, 12h unlocks Backend Concepts), `HSC Chemistry` (`Nusrat Jahan`, Ch. 1 dynamically stretches from 4 days at `2h/day` to 8 days at `1h/day`), and `Video Editing` (`Samir Roy`).
+- **Proportional 4:8 Ratio Grid & Selective Liquid Glass** — Responsive `12`-column layout (`min-w-0` safe) with frosted translucency, specular rim highlights, optional Chromium SVG edge refraction, and `prefers-reduced-transparency` / `prefers-reduced-motion` fallbacks.
+- **Expandable Day 1…N Sub-Trees** — Every step card expands into sequential daily study chunks calculated directly from your daily pace (`0.5–6h/day`, `6` study days/week).
+- **Branching Timeline View** — Toggle `Compare | Timeline` to inspect the **Nexus Event** fork, active glowing trunk, paused/pruned dashed branch, prerequisite **Locked → Unlocked** milestone gate, and glass node inspector.
+- **Student Control** — Scoped per-track `Pin` (keeps added steps as `Added`), `Skip` / `Restore`, `+ Add my step` custom modal with live over-budget warnings, and `Reset plan`.
+- **Clean Icon System** — Cohesive geometric `24×24` outline/filled inline SVG pairs inspired by Cristian Muñoz's *7000 Free UI Icons* (CC BY 4.0) style.
 
 ## Folder Structure
 
 ```text
 src/
-├── App.tsx                       # Thin page orchestrator & single state owner
-├── index.css                     # Design tokens, typography, subtle animations
-├── components/                   # Shared minimal UI primitives (Icons, SectionLabel)
-├── types/plan.ts                 # Shared TypeScript types
-├── data/mockPlan.ts              # Student profile, baseline steps, scenarios, catalog
-├── engine/adaptPlan.ts           # Pure deterministic route-adaptation engine
+├── App.tsx                       # Thin page orchestrator & per-track state
+├── index.css                     # Design tokens, Liquid Glass layers, motion
+├── components/                   # Icons (outline/filled pairs), SectionLabel
+├── types/plan.ts                 # Strict shared TypeScript types
+├── data/tracks.ts                # 4 student tracks, sub-topics, unlock gates
+├── engine/
+│   ├── adaptPlan.ts              # Pure adaptation engine (backend-ready)
+│   ├── scheduleSubtree.ts        # Day 1..N pacing & prerequisite evaluator
+│   └── parseNote.ts              # Word-boundary keyword intent matcher
 └── features/
-    ├── hero/RouteHero.tsx        # Dark banner with live SVG route preview
-    ├── profile/StudentCard.tsx   # Student skills, interest, career goal
-    ├── life-update/              # Scenario selector, hours slider, note parser
-    └── plan-comparison/          # PlanPanel, StepCard, AddStepModal, RoadmapView
+    ├── hero/RouteHero.tsx        # Dark banner with glass live route SVG
+    ├── profile/                  # TrackSwitcher (2x2), StudentCard
+    ├── life-update/              # Scenarios, daily pace slider, optional note
+    └── plan-comparison/          # PlanPanel, StepCard, SubtreeDrawer,
+                                  # AddStepModal, RoadmapView (Timeline tree)
+tests/
+└── engine.test.ts                # Zero-dependency Node 24 assert checks
+docs/
+└── decisions/001-timeline-and-pacing.md
 ```
