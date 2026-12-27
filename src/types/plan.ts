@@ -1,4 +1,8 @@
-export type ScenarioId = 'robotics' | 'more-time' | 'less-time';
+export type DomainTrackId =
+  | 'frontend'
+  | 'python-backend'
+  | 'hsc-chemistry'
+  | 'video-editing';
 
 export type StepCategory =
   | 'Foundation'
@@ -6,7 +10,8 @@ export type StepCategory =
   | 'Practice'
   | 'New skill'
   | 'Hands-on'
-  | 'Mini project';
+  | 'Mini project'
+  | 'Chapter';
 
 export type StepStatus =
   | 'retained'
@@ -15,9 +20,46 @@ export type StepStatus =
   | 'skipped'
   | 'custom';
 
-export type TrackId = 'frontend' | 'robotics' | 'design' | 'practice' | 'custom';
+export type BranchKind =
+  | 'core'
+  | 'robotics'
+  | 'design'
+  | 'practice'
+  | 'backend'
+  | 'chemistry'
+  | 'video'
+  | 'custom';
 
-export type ViewMode = 'compare' | 'roadmap';
+export type ViewMode = 'compare' | 'timeline';
+
+export interface SubTopic {
+  id: string;
+  title: string;
+  hours: number;
+  outcome: string;
+}
+
+export interface ScheduledTopicChunk {
+  id: string;
+  title: string;
+  hours: number;
+  outcome?: string;
+  partLabel?: string;
+}
+
+export interface ScheduledDay {
+  day: number;
+  hours: number;
+  topics: ScheduledTopicChunk[];
+}
+
+export interface SubtreeSchedule {
+  stepId: string;
+  totalHours: number;
+  dailyHours: number;
+  totalDays: number;
+  days: ScheduledDay[];
+}
 
 export interface StudentProfile {
   initials: string;
@@ -26,6 +68,7 @@ export interface StudentProfile {
   skills: string[];
   interest: string;
   goal: string;
+  originalDailyHours: number;
   originalHours: number;
 }
 
@@ -34,24 +77,57 @@ export interface LearningStep {
   title: string;
   category: StepCategory;
   hours: number;
-  track: TrackId;
+  branch: BranchKind;
+  subTopics?: SubTopic[];
   url?: string;
-  roadmapLabel?: string;
-  dependsOn?: string;
   isCustom?: boolean;
 }
 
+export interface MilestoneSpec {
+  id: string;
+  title: string;
+  category: StepCategory;
+  hours: number;
+  description: string;
+  requiresStepIds: string[];
+  minHours?: number;
+  url?: string;
+}
+
+export interface MilestoneState extends MilestoneSpec {
+  unlocked: boolean;
+  reason: string;
+  completedHours: number;
+  requiredHours: number;
+}
+
 export interface ScenarioPreset {
-  id: ScenarioId;
+  id: string;
   label: string;
   description: string;
-  hours: number;
-  trackHint?: TrackId;
+  dailyHours: number;
+  branchHint: BranchKind;
+}
+
+export interface TrackConfig {
+  id: DomainTrackId;
+  shortLabel: string;
+  label: string;
+  accentLabel: string;
+  profile: StudentProfile;
+  baselineSteps: LearningStep[];
+  branchCatalog: Partial<Record<Exclude<BranchKind, 'core' | 'custom'>, LearningStep[]>>;
+  fallbackStep: LearningStep;
+  scenarios: ScenarioPreset[];
+  defaultExampleScenarioId: string | null;
+  milestone: MilestoneSpec;
+  notePlaceholder: string;
+  noteHint: string;
 }
 
 export interface LifeUpdateInput {
-  scenarioId: ScenarioId | null;
-  weeklyHours: number;
+  scenarioId: string | null;
+  dailyHours: number;
   note: string;
   isExample?: boolean;
   isReset?: boolean;
@@ -71,17 +147,22 @@ export interface PlanCounts {
 }
 
 export interface PlanResult {
+  trackId: DomainTrackId;
   headline: string;
   subline: string;
+  dailyHours: number;
   weeklyHours: number;
   scheduledHours: number;
+  estimatedDays: number;
   overBudgetHours: number;
-  activeTrack: TrackId;
+  activeBranch: BranchKind;
   detectedTopics: string[];
   isBaseline: boolean;
   originalSteps: PlannedStep[];
   updatedSteps: PlannedStep[];
   skippedSteps: LearningStep[];
+  scheduleByStepId: Record<string, SubtreeSchedule>;
+  milestone: MilestoneState;
   counts: PlanCounts;
 }
 
