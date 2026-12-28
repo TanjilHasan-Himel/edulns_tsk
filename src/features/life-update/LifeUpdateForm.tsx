@@ -25,6 +25,8 @@ interface LifeUpdateFormProps {
   dailyHours: number;
   note: string;
   noteOpen: boolean;
+  hasPendingChanges: boolean;
+  noChangeMessage: string;
   isUpdating: boolean;
   onSelectScenario: (id: string, defaultDailyHours: number) => void;
   onChangeDailyHours: (hours: number) => void;
@@ -48,6 +50,8 @@ export function LifeUpdateForm({
   dailyHours,
   note,
   noteOpen,
+  hasPendingChanges,
+  noChangeMessage,
   isUpdating,
   onSelectScenario,
   onChangeDailyHours,
@@ -70,13 +74,21 @@ export function LifeUpdateForm({
       className="animate-arrive rounded-2xl border border-line bg-paper p-5 shadow-[0_1px_2px_rgba(34,41,32,0.03)]"
       style={{ animationDelay: '70ms' }}
     >
-      <div>
-        <h2 className="font-display text-[19px] font-bold tracking-[-0.025em] text-ink">
-          Life update
-        </h2>
-        <p className="mt-1 text-[13px] text-muted">
-          Shift your goal or daily pace to re-route the timeline.
-        </p>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h2 className="font-display text-[19px] font-bold tracking-[-0.025em] text-ink">
+            Life update
+          </h2>
+          <p className="mt-1 text-[13px] text-muted">
+            Shift your goal or daily pace to re-route the timeline.
+          </p>
+        </div>
+
+        {hasPendingChanges && !isUpdating && (
+          <span className="shrink-0 rounded-full border border-amber-border bg-amber-bg px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-amber-ink font-mono-label">
+            Draft
+          </span>
+        )}
       </div>
 
       <fieldset className="mt-4 min-w-0 w-full border-0 p-0" disabled={isUpdating}>
@@ -221,6 +233,7 @@ export function LifeUpdateForm({
 
         <div
           aria-hidden={!noteOpen}
+          inert={!noteOpen}
           className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
             noteOpen
               ? 'mt-2.5 grid-rows-[1fr] opacity-100'
@@ -239,7 +252,7 @@ export function LifeUpdateForm({
               disabled={isUpdating || !noteOpen}
               onChange={(e) => onChangeNote(e.target.value)}
               placeholder={track.notePlaceholder}
-              className="w-full resize-none rounded-xl border border-line bg-field/60 px-3 py-2 text-[13px] text-ink placeholder:text-muted/70 transition focus:border-ink focus:bg-paper focus:outline-none"
+              className="w-full resize-none rounded-xl border border-line bg-field/60 px-3 py-2 text-[13px] text-ink placeholder:text-muted transition focus:border-ink focus:bg-paper focus:outline-none"
             />
             <p className="mt-1.5 text-[12px] text-muted">
               {noteIntent.topics.length > 0
@@ -248,9 +261,7 @@ export function LifeUpdateForm({
                       ? ' Overrides scenario focus.'
                       : ' Pace follows the slider above.'
                   }`
-                : noteIntent.hasUnmatchedText
-                  ? track.noteHint
-                  : track.noteHint}
+                : track.noteHint}
             </p>
           </div>
         </div>
@@ -259,7 +270,11 @@ export function LifeUpdateForm({
       <button
         type="submit"
         disabled={isUpdating}
-        className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-lime px-4 py-3 font-display text-[14px] font-bold text-ink transition-all duration-150 hover:bg-lime-hover active:scale-[0.985] disabled:cursor-wait disabled:opacity-75"
+        className={`spring-btn mt-5 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 font-display text-[14px] font-bold disabled:cursor-wait disabled:opacity-75 ${
+          hasPendingChanges
+            ? 'bg-ink text-lime shadow-[0_6px_16px_rgba(34,41,32,0.18)] hover:bg-[#2c352a]'
+            : 'bg-lime text-ink hover:bg-lime-hover'
+        }`}
       >
         {isUpdating ? (
           <>
@@ -271,11 +286,17 @@ export function LifeUpdateForm({
           </>
         ) : (
           <>
-            <span>Update my plan</span>
+            <span>{hasPendingChanges ? 'Apply update' : 'Update my plan'}</span>
             <ArrowRightIcon className="h-4 w-4" />
           </>
         )}
       </button>
+
+      {noChangeMessage && !hasPendingChanges && !isUpdating && (
+        <p role="status" className="mt-2 text-center text-[12px] text-muted">
+          {noChangeMessage}
+        </p>
+      )}
     </form>
   );
 }

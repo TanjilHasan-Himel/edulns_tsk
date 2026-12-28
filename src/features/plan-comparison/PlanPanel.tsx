@@ -161,9 +161,14 @@ export function PlanPanel({
         <div
           className="mt-3.5 h-2 w-full overflow-hidden rounded-full bg-paper/90 ring-1 ring-line/60"
           role="progressbar"
-          aria-valuenow={plan.scheduledHours}
+          aria-valuenow={Math.min(plan.scheduledHours, plan.weeklyHours)}
           aria-valuemin={0}
           aria-valuemax={plan.weeklyHours}
+          aria-valuetext={
+            isOverBudget
+              ? `${formatHours(plan.scheduledHours)} scheduled of ${formatHours(plan.weeklyHours)} weekly budget (${formatHours(plan.overBudgetHours)} over budget)`
+              : `${formatHours(plan.scheduledHours)} of ${formatHours(plan.weeklyHours)} weekly budget scheduled`
+          }
           aria-label="Weekly study hours scheduled"
         >
           <div
@@ -194,8 +199,10 @@ export function PlanPanel({
 
           <button
             type="button"
+            id="plan-tab-compare"
             role="tab"
             aria-selected={viewMode === 'compare'}
+            aria-controls="plan-panel-compare"
             onClick={() => onChangeView('compare')}
             className={`relative z-10 inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors duration-200 ${
               viewMode === 'compare' ? 'text-ink' : 'text-muted hover:text-ink'
@@ -207,8 +214,10 @@ export function PlanPanel({
 
           <button
             type="button"
+            id="plan-tab-timeline"
             role="tab"
             aria-selected={viewMode === 'timeline'}
+            aria-controls="plan-panel-timeline"
             onClick={() => onChangeView('timeline')}
             className={`relative z-10 inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors duration-200 ${
               viewMode === 'timeline' ? 'text-lime' : 'text-muted hover:text-ink'
@@ -227,19 +236,23 @@ export function PlanPanel({
           )}
           <span
             className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium font-mono-label ${
-              plan.milestone.unlocked
-                ? 'border-line-strong bg-sage-badge text-sage-ink'
-                : 'border-amber-border bg-amber-bg text-amber-ink'
+              plan.milestone.achieved
+                ? 'border-ink bg-ink text-lime'
+                : plan.milestone.unlocked
+                  ? 'border-line-strong bg-sage-badge text-sage-ink'
+                  : 'border-amber-border bg-amber-bg text-amber-ink'
             }`}
           >
-            {plan.milestone.unlocked ? (
+            {plan.milestone.achieved ? (
               <UnlockIcon className="h-3 w-3" />
             ) : (
               <LockIcon className="h-3 w-3" />
             )}
-            {plan.milestone.unlocked
+            {plan.milestone.achieved
               ? `Unlocked: ${plan.milestone.title}`
-              : `Locked: ${plan.milestone.completedHours}/${plan.milestone.requiredHours}h`}
+              : plan.milestone.unlocked
+                ? `Route ready: ${plan.milestone.doneHours}/${plan.milestone.requiredHours}h done`
+                : `Locked: ${plan.milestone.completedHours}/${plan.milestone.requiredHours}h`}
           </span>
         </div>
       </div>
@@ -247,7 +260,12 @@ export function PlanPanel({
       {/* Main Content */}
       <div className="mt-4">
         {viewMode === 'compare' ? (
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <div
+            id="plan-panel-compare"
+            role="tabpanel"
+            aria-labelledby="plan-tab-compare"
+            className="grid grid-cols-1 gap-4 xl:grid-cols-2"
+          >
             {/* Column A: Original Plan */}
             <div className="min-w-0 rounded-xl border border-line bg-field/65 p-4">
               <div className="mb-3.5 flex items-center justify-between gap-2">
@@ -329,7 +347,7 @@ export function PlanPanel({
                 <div className="space-y-3">
                   {plan.updatedSteps.map((step, i) => (
                     <StepCard
-                      key={`${step.id}-${plan.weeklyHours}-${step.pinned}`}
+                      key={step.id}
                       step={step}
                       index={i}
                       variant="updated"
@@ -353,21 +371,27 @@ export function PlanPanel({
             </div>
           </div>
         ) : (
-          <RoadmapView
-            plan={plan}
-            profile={profile}
-            completedStepIds={completedStepIds}
-            completedTopicIds={completedTopicIds}
-            resourcesByStepId={resourcesByStepId}
-            disabled={isUpdating}
-            onToggleDoneStep={onToggleDoneStep}
-            onToggleDoneTopic={onToggleDoneTopic}
-            onAddResource={onAddResource}
-            onRemoveResource={onRemoveResource}
-            onTogglePin={onTogglePin}
-            onSkip={onSkip}
-            onRestore={onRestore}
-          />
+          <div
+            id="plan-panel-timeline"
+            role="tabpanel"
+            aria-labelledby="plan-tab-timeline"
+          >
+            <RoadmapView
+              plan={plan}
+              profile={profile}
+              completedStepIds={completedStepIds}
+              completedTopicIds={completedTopicIds}
+              resourcesByStepId={resourcesByStepId}
+              disabled={isUpdating}
+              onToggleDoneStep={onToggleDoneStep}
+              onToggleDoneTopic={onToggleDoneTopic}
+              onAddResource={onAddResource}
+              onRemoveResource={onRemoveResource}
+              onTogglePin={onTogglePin}
+              onSkip={onSkip}
+              onRestore={onRestore}
+            />
+          </div>
         )}
       </div>
 

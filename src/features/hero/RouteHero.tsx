@@ -190,9 +190,9 @@ export function RouteHero({ track, plan, routeVersion }: RouteHeroProps) {
             {!plan.isBaseline && (
               <>
                 <rect
-                  x="252"
+                  x="234"
                   y="18"
-                  width="180"
+                  width="206"
                   height="22"
                   rx="11"
                   fill="#d9fa79"
@@ -201,7 +201,7 @@ export function RouteHero({ track, plan, routeVersion }: RouteHeroProps) {
                   strokeOpacity="0.45"
                 />
                 <text
-                  x="342"
+                  x="337"
                   y="33"
                   textAnchor="middle"
                   fill="#d9fa79"
