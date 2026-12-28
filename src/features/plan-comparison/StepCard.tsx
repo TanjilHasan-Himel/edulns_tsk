@@ -1,4 +1,5 @@
 import {
+  CheckIcon,
   ChevronDownIcon,
   CloseIcon,
   ExternalLinkIcon,
@@ -15,8 +16,12 @@ interface StepCardProps {
   variant: 'baseline' | 'updated';
   schedule?: SubtreeSchedule;
   isExpanded?: boolean;
+  isDone?: boolean;
+  completedTopicIds?: string[];
   disabled?: boolean;
   onToggleExpand?: (id: string) => void;
+  onToggleDone?: (id: string) => void;
+  onToggleDoneTopic?: (topicId: string) => void;
   onTogglePin?: (id: string) => void;
   onSkip?: (id: string) => void;
 }
@@ -50,8 +55,12 @@ export function StepCard({
   variant,
   schedule,
   isExpanded = false,
+  isDone = false,
+  completedTopicIds = [],
   disabled = false,
   onToggleExpand,
+  onToggleDone,
+  onToggleDoneTopic,
   onTogglePin,
   onSkip,
 }: StepCardProps) {
@@ -61,6 +70,7 @@ export function StepCard({
     (step.status === 'deferred' || step.status === 'skipped');
   const isHighlighted =
     variant === 'updated' &&
+    !isDone &&
     (step.status === 'added' || step.status === 'custom' || step.pinned);
 
   const canExpand = Boolean(schedule && onToggleExpand);
@@ -69,11 +79,13 @@ export function StepCard({
   return (
     <article
       className={`animate-arrive rounded-xl border p-4 transition-all duration-200 ${
-        isHighlighted
-          ? 'border-line-strong bg-sage-bg shadow-[0_1px_4px_rgba(57,75,28,0.06)]'
-          : isMuted
-            ? 'border-dashed border-line bg-paper/70 opacity-85'
-            : 'border-line bg-paper'
+        isDone && variant === 'updated'
+          ? 'border-line-strong bg-sage-bg/70 opacity-85'
+          : isHighlighted
+            ? 'border-line-strong bg-sage-bg shadow-[0_1px_4px_rgba(57,75,28,0.06)]'
+            : isMuted
+              ? 'border-dashed border-line bg-paper/70 opacity-85'
+              : 'border-line bg-paper'
       } ${
         variant === 'updated'
           ? 'hover:border-line-strong hover:shadow-[0_4px_14px_rgba(34,41,32,0.06)]'
@@ -87,9 +99,13 @@ export function StepCard({
             {String(index + 1).padStart(2, '0')}
           </span>
           <span
-            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium font-mono-label ${statusInfo.className}`}
+            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium font-mono-label ${
+              isDone && variant === 'updated'
+                ? 'bg-ink text-lime border-ink'
+                : statusInfo.className
+            }`}
           >
-            {statusInfo.label}
+            {isDone && variant === 'updated' ? 'Done' : statusInfo.label}
           </span>
           {schedule && variant === 'updated' && (
             <span className="inline-flex items-center rounded-full bg-paper px-2 py-0.5 text-[11px] font-medium text-muted border border-line/90 font-mono-label tabular-nums">
@@ -110,13 +126,17 @@ export function StepCard({
       </div>
 
       <div className="mt-2.5">
-        {step.url && !step.isCustom ? (
+        {step.url ? (
           <a
             href={step.url}
             target="_blank"
             rel="noopener noreferrer"
             className={`group inline-flex items-center gap-1.5 font-display text-[15px] font-bold leading-snug tracking-[-0.015em] transition hover:underline ${
-              isMuted ? 'text-muted' : 'text-ink'
+              isDone && variant === 'updated'
+                ? 'line-through text-muted'
+                : isMuted
+                  ? 'text-muted'
+                  : 'text-ink'
             }`}
           >
             <span>{step.title}</span>
@@ -125,7 +145,11 @@ export function StepCard({
         ) : (
           <h4
             className={`font-display text-[15px] font-bold leading-snug tracking-[-0.015em] ${
-              isMuted ? 'text-muted' : 'text-ink'
+              isDone && variant === 'updated'
+                ? 'line-through text-muted'
+                : isMuted
+                  ? 'text-muted'
+                  : 'text-ink'
             }`}
           >
             {step.title}
@@ -141,6 +165,12 @@ export function StepCard({
             </>
           )}
         </p>
+
+        {step.isTemplate && variant === 'updated' && (
+          <p className="mt-1 text-[11px] text-sage-ink font-mono-label">
+            Custom template · no live AI yet
+          </p>
+        )}
       </div>
 
       {(variant === 'updated' || isMuted) && (
@@ -155,15 +185,32 @@ export function StepCard({
         </p>
       )}
 
-      {variant === 'updated' && (onTogglePin || onSkip || canExpand) && (
+      {variant === 'updated' && (onToggleDone || onTogglePin || onSkip || canExpand) && (
         <div className="mt-3 flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {onToggleDone && (
+            <button
+              type="button"
+              disabled={disabled}
+              aria-pressed={isDone}
+              onClick={() => onToggleDone(step.id)}
+              className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition active:scale-95 disabled:opacity-50 ${
+                isDone
+                  ? 'border-ink bg-ink text-lime'
+                  : 'border-line bg-paper text-ink hover:border-line-strong hover:bg-field'
+              }`}
+            >
+              <CheckIcon className="h-3.5 w-3.5" />
+              {isDone ? 'Done' : 'Mark done'}
+            </button>
+          )}
+
           {onTogglePin && (
             <button
               type="button"
               disabled={disabled}
               aria-pressed={step.pinned}
               onClick={() => onTogglePin(step.id)}
-              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition active:scale-95 disabled:opacity-50 ${
+              className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition active:scale-95 disabled:opacity-50 ${
                 step.pinned
                   ? 'border-ink bg-lime text-ink hover:bg-lime-hover'
                   : 'border-line bg-paper text-ink hover:border-line-strong hover:bg-field'
@@ -179,7 +226,7 @@ export function StepCard({
               type="button"
               disabled={disabled}
               onClick={() => onSkip(step.id)}
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-transparent px-2 py-1.5 text-[12px] font-medium text-muted transition hover:border-line hover:bg-field hover:text-ink active:scale-95 disabled:opacity-50 sm:px-2.5"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-transparent px-2 py-1.5 text-[12px] font-medium text-muted transition hover:border-line hover:bg-field hover:text-ink active:scale-95 disabled:opacity-50"
             >
               <CloseIcon className="h-3.5 w-3.5" />
               Skip
@@ -200,7 +247,7 @@ export function StepCard({
             >
               <LayersIcon className="h-3.5 w-3.5" />
               <span className="whitespace-nowrap">
-                {isExpanded ? 'Hide days' : `${schedule.totalDays}d plan`}
+                {isExpanded ? 'Hide' : `${schedule.totalDays}d plan`}
               </span>
               <ChevronDownIcon
                 className={`h-3.5 w-3.5 transition-transform duration-200 ${
@@ -217,6 +264,8 @@ export function StepCard({
           schedule={schedule}
           isOpen={isExpanded}
           accent={isHighlighted ? 'sage' : 'default'}
+          completedTopicIds={completedTopicIds}
+          onToggleDoneTopic={onToggleDoneTopic}
         />
       )}
     </article>

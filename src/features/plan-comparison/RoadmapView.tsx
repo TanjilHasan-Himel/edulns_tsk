@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   BranchIcon,
+  CheckIcon,
   CloseIcon,
   ExternalLinkIcon,
   FlameIcon,
@@ -16,7 +17,11 @@ import { SubtreeDrawer } from './SubtreeDrawer';
 interface RoadmapViewProps {
   plan: PlanResult;
   profile: StudentProfile;
+  completedStepIds: string[];
+  completedTopicIds: string[];
   disabled?: boolean;
+  onToggleDoneStep: (id: string) => void;
+  onToggleDoneTopic: (topicId: string) => void;
   onTogglePin: (id: string) => void;
   onSkip: (id: string) => void;
   onRestore: (id: string) => void;
@@ -57,11 +62,16 @@ function getNodeStyle(step: PlannedStep): NodeStyle {
 export function RoadmapView({
   plan,
   profile,
+  completedStepIds,
+  completedTopicIds,
   disabled = false,
+  onToggleDoneStep,
+  onToggleDoneTopic,
   onTogglePin,
   onSkip,
   onRestore,
 }: RoadmapViewProps) {
+  const doneSet = new Set(completedStepIds);
   const activeById = new Map(plan.updatedSteps.map((s) => [s.id, s]));
   const combinedMap = new Map<string, PlannedStep>();
 
@@ -124,7 +134,11 @@ export function RoadmapView({
           </span>
         </div>
 
-        <span className="mt-2 font-display text-[14px] font-bold leading-snug text-ink">
+        <span
+          className={`mt-2 font-display text-[14px] font-bold leading-snug ${
+            doneSet.has(step.id) ? 'line-through text-muted' : 'text-ink'
+          }`}
+        >
           {step.title}
         </span>
 
@@ -401,14 +415,18 @@ export function RoadmapView({
                 </span>
               </div>
 
-              <h4 className="mt-2 font-display text-[17px] font-bold text-ink">
+              <h4
+                className={`mt-2 font-display text-[17px] font-bold ${
+                  doneSet.has(selectedNode.id) ? 'line-through text-muted' : 'text-ink'
+                }`}
+              >
                 {selectedNode.title}
               </h4>
               <p className="mt-1 text-[13px] text-muted">{selectedNode.reason}</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {selectedNode.url && !selectedNode.isCustom && (
+              {selectedNode.url && (
                 <a
                   href={selectedNode.url}
                   target="_blank"
@@ -422,6 +440,20 @@ export function RoadmapView({
 
               {selectedIsActive ? (
                 <>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    aria-pressed={doneSet.has(selectedNode.id)}
+                    onClick={() => onToggleDoneStep(selectedNode.id)}
+                    className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-3 py-1.5 text-[12px] font-semibold transition active:scale-95 ${
+                      doneSet.has(selectedNode.id)
+                        ? 'border-ink bg-ink text-lime'
+                        : 'border-line bg-paper text-ink hover:border-line-strong hover:bg-field'
+                    }`}
+                  >
+                    <CheckIcon className="h-3.5 w-3.5" />
+                    {doneSet.has(selectedNode.id) ? 'Done' : 'Mark done'}
+                  </button>
                   <button
                     type="button"
                     disabled={disabled}
@@ -461,7 +493,13 @@ export function RoadmapView({
           </div>
 
           {selectedSchedule && (
-            <SubtreeDrawer schedule={selectedSchedule} isOpen={true} accent="default" />
+            <SubtreeDrawer
+              schedule={selectedSchedule}
+              isOpen={true}
+              accent="default"
+              completedTopicIds={completedTopicIds}
+              onToggleDoneTopic={onToggleDoneTopic}
+            />
           )}
         </div>
       )}

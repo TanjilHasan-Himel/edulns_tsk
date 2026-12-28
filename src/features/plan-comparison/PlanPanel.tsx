@@ -19,10 +19,13 @@ interface PlanPanelProps {
   profile: StudentProfile;
   viewMode: ViewMode;
   expandedIds: string[];
+  completedStepIds: string[];
+  completedTopicIds: string[];
   isUpdating: boolean;
-  isExample: boolean;
   onChangeView: (mode: ViewMode) => void;
   onToggleExpand: (id: string) => void;
+  onToggleDoneStep: (id: string) => void;
+  onToggleDoneTopic: (topicId: string) => void;
   onTogglePin: (id: string) => void;
   onSkip: (id: string) => void;
   onRestore: (id: string) => void;
@@ -35,10 +38,13 @@ export function PlanPanel({
   profile,
   viewMode,
   expandedIds,
+  completedStepIds,
+  completedTopicIds,
   isUpdating,
-  isExample,
   onChangeView,
   onToggleExpand,
+  onToggleDoneStep,
+  onToggleDoneTopic,
   onTogglePin,
   onSkip,
   onRestore,
@@ -53,6 +59,7 @@ export function PlanPanel({
       : 0
   );
   const expandedSet = new Set(expandedIds);
+  const doneStepSet = new Set(completedStepIds);
 
   return (
     <section
@@ -200,22 +207,29 @@ export function PlanPanel({
           </button>
         </div>
 
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium font-mono-label ${
-            plan.milestone.unlocked
-              ? 'border-line-strong bg-sage-badge text-sage-ink'
-              : 'border-amber-border bg-amber-bg text-amber-ink'
-          }`}
-        >
-          {plan.milestone.unlocked ? (
-            <UnlockIcon className="h-3 w-3" />
-          ) : (
-            <LockIcon className="h-3 w-3" />
+        <div className="flex flex-wrap items-center gap-2">
+          {plan.totalSteps > 0 && (
+            <span className="inline-flex items-center rounded-full border border-line bg-field px-2.5 py-1 text-[11px] font-medium text-ink font-mono-label tabular-nums">
+              {plan.doneSteps}/{plan.totalSteps} done
+            </span>
           )}
-          {plan.milestone.unlocked
-            ? `Unlocked: ${plan.milestone.title}`
-            : `Locked: ${plan.milestone.completedHours}/${plan.milestone.requiredHours}h`}
-        </span>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium font-mono-label ${
+              plan.milestone.unlocked
+                ? 'border-line-strong bg-sage-badge text-sage-ink'
+                : 'border-amber-border bg-amber-bg text-amber-ink'
+            }`}
+          >
+            {plan.milestone.unlocked ? (
+              <UnlockIcon className="h-3 w-3" />
+            ) : (
+              <LockIcon className="h-3 w-3" />
+            )}
+            {plan.milestone.unlocked
+              ? `Unlocked: ${plan.milestone.title}`
+              : `Locked: ${plan.milestone.completedHours}/${plan.milestone.requiredHours}h`}
+          </span>
+        </div>
       </div>
 
       {/* Main Content */}
@@ -258,7 +272,7 @@ export function PlanPanel({
                     B
                   </span>
                   <h3 className="font-display text-[15px] font-bold text-ink">
-                    {isExample ? 'Example plan' : 'Updated plan'}
+                    {plan.isBaseline ? 'Current plan' : 'Updated plan'}
                   </h3>
                 </div>
                 <span className="text-[12px] text-muted font-mono-label tabular-nums">
@@ -309,8 +323,12 @@ export function PlanPanel({
                       variant="updated"
                       schedule={plan.scheduleByStepId[step.id]}
                       isExpanded={expandedSet.has(step.id)}
+                      isDone={doneStepSet.has(step.id)}
+                      completedTopicIds={completedTopicIds}
                       disabled={isUpdating}
                       onToggleExpand={onToggleExpand}
+                      onToggleDone={onToggleDoneStep}
+                      onToggleDoneTopic={onToggleDoneTopic}
                       onTogglePin={onTogglePin}
                       onSkip={onSkip}
                     />
@@ -323,7 +341,11 @@ export function PlanPanel({
           <RoadmapView
             plan={plan}
             profile={profile}
+            completedStepIds={completedStepIds}
+            completedTopicIds={completedTopicIds}
             disabled={isUpdating}
+            onToggleDoneStep={onToggleDoneStep}
+            onToggleDoneTopic={onToggleDoneTopic}
             onTogglePin={onTogglePin}
             onSkip={onSkip}
             onRestore={onRestore}

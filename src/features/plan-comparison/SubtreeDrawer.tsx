@@ -1,4 +1,4 @@
-import { CalendarIcon, FlameIcon } from '../../components/Icons';
+import { CalendarIcon, CheckIcon, FlameIcon } from '../../components/Icons';
 import { formatHours } from '../../engine/scheduleSubtree';
 import type { SubtreeSchedule } from '../../types/plan';
 
@@ -6,13 +6,21 @@ interface SubtreeDrawerProps {
   schedule: SubtreeSchedule;
   isOpen: boolean;
   accent?: 'default' | 'sage';
+  completedTopicIds?: string[];
+  onToggleDoneTopic?: (topicId: string) => void;
 }
 
 export function SubtreeDrawer({
   schedule,
   isOpen,
   accent = 'default',
+  completedTopicIds = [],
+  onToggleDoneTopic,
 }: SubtreeDrawerProps) {
+  const doneSet = new Set(completedTopicIds);
+  const allChunks = schedule.days.flatMap((d) => d.topics);
+  const doneCount = allChunks.filter((t) => doneSet.has(t.id)).length;
+
   return (
     <div
       aria-hidden={!isOpen}
@@ -33,12 +41,17 @@ export function SubtreeDrawer({
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-line/80 text-[11px] font-mono-label text-muted">
             <span className="inline-flex items-center gap-1.5 text-ink font-medium">
               <CalendarIcon className="h-3.5 w-3.5 text-sage-ink" />
-              {formatHours(schedule.totalHours)} total ·{' '}
-              {schedule.totalDays} {schedule.totalDays === 1 ? 'day' : 'days'}
+              {formatHours(schedule.totalHours)} · {schedule.totalDays}{' '}
+              {schedule.totalDays === 1 ? 'day' : 'days'}
+              {allChunks.length > 0 && (
+                <span className="rounded bg-sage-badge px-1.5 py-0.5 text-[10px] text-sage-ink tabular-nums">
+                  {doneCount}/{allChunks.length} done
+                </span>
+              )}
             </span>
             <span className="inline-flex items-center gap-1">
               <FlameIcon className="h-3.5 w-3.5 text-amber-bar" filled />
-              {formatHours(schedule.dailyHours)} / day streak
+              {formatHours(schedule.dailyHours)} / day
             </span>
           </div>
 
@@ -48,7 +61,6 @@ export function SubtreeDrawer({
                 key={`${schedule.stepId}-day-${day.day}`}
                 className="relative flex gap-3 pl-1"
               >
-                {/* Vertical connector line */}
                 {idx < schedule.days.length - 1 && (
                   <span
                     aria-hidden="true"
@@ -73,31 +85,60 @@ export function SubtreeDrawer({
                     </span>
                   </div>
 
-                  {day.topics.map((topic) => (
-                    <div
-                      key={topic.id}
-                      className="rounded-lg bg-paper px-2.5 py-1.5 border border-line/75"
-                    >
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-[12px] font-medium leading-snug text-ink">
-                          {topic.title}
-                          {topic.partLabel && (
-                            <span className="ml-1.5 rounded bg-field px-1.5 py-0.5 text-[10px] font-medium text-muted font-mono-label">
-                              {topic.partLabel}
+                  {day.topics.map((topic) => {
+                    const checked = doneSet.has(topic.id);
+                    return (
+                      <button
+                        key={topic.id}
+                        type="button"
+                        disabled={!onToggleDoneTopic || !isOpen}
+                        tabIndex={isOpen ? 0 : -1}
+                        aria-pressed={checked}
+                        onClick={() => onToggleDoneTopic?.(topic.id)}
+                        className={`flex w-full items-start gap-2 rounded-lg border px-2.5 py-1.5 text-left transition ${
+                          checked
+                            ? 'border-line-strong bg-sage-bg/80 opacity-80'
+                            : 'border-line/75 bg-paper hover:border-line-strong'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
+                            checked
+                              ? 'border-ink bg-ink text-lime'
+                              : 'border-line-strong bg-paper'
+                          }`}
+                        >
+                          {checked && <CheckIcon className="h-2.5 w-2.5" />}
+                        </span>
+
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-baseline justify-between gap-2">
+                            <span
+                              className={`text-[12px] font-medium leading-snug ${
+                                checked ? 'line-through text-muted' : 'text-ink'
+                              }`}
+                            >
+                              {topic.title}
+                              {topic.partLabel && (
+                                <span className="ml-1.5 inline-block rounded bg-field px-1.5 py-0.5 text-[10px] font-medium text-muted no-underline font-mono-label">
+                                  {topic.partLabel}
+                                </span>
+                              )}
+                            </span>
+                            <span className="shrink-0 text-[11px] text-muted font-mono-label tabular-nums">
+                              {formatHours(topic.hours)}
+                            </span>
+                          </span>
+                          {topic.outcome && (
+                            <span className="mt-0.5 block text-[11px] leading-snug text-muted">
+                              {topic.outcome}
                             </span>
                           )}
                         </span>
-                        <span className="shrink-0 text-[11px] text-muted font-mono-label tabular-nums">
-                          {formatHours(topic.hours)}
-                        </span>
-                      </div>
-                      {topic.outcome && (
-                        <p className="mt-0.5 text-[11px] leading-snug text-muted">
-                          {topic.outcome}
-                        </p>
-                      )}
-                    </div>
-                  ))}
+                      </button>
+                    );
+                  })}
                 </div>
               </li>
             ))}
