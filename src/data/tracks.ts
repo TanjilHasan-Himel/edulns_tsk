@@ -7,8 +7,8 @@ export const TRACKS: TrackConfig[] = [
     label: 'Frontend Web',
     accentLabel: 'Web Dev',
     profile: {
-      initials: 'AM',
-      name: 'Alex Morgan',
+      initials: 'TR',
+      name: 'Tanjim Rahman',
       role: 'Aspiring Frontend Engineer',
       skills: ['HTML', 'CSS', 'JavaScript'],
       interest: 'Web Development',

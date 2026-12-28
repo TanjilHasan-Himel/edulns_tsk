@@ -27,6 +27,20 @@ const GUIDE_ALLOWLIST: GuideRule[] = [
   { keywords: ['chemistry', 'hsc'], label: 'khanacademy.org/chemistry', url: 'https://www.khanacademy.org/science/chemistry' },
 ];
 
+export function sanitizeResourceUrl(raw: string): string | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function matchSafeGuide(title: string): { label: string; url: string } | undefined {
   const normalized = title.trim().toLowerCase();
   if (!normalized) return undefined;

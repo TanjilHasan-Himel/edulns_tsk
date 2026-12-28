@@ -72,6 +72,12 @@ export interface StudentProfile {
   originalHours: number;
 }
 
+export interface StepResource {
+  id: string;
+  label: string;
+  url: string;
+}
+
 export interface LearningStep {
   id: string;
   title: string;
@@ -80,6 +86,7 @@ export interface LearningStep {
   branch: BranchKind;
   subTopics?: SubTopic[];
   url?: string;
+  resources?: StepResource[];
   isCustom?: boolean;
   isTemplate?: boolean;
 }
@@ -175,4 +182,7 @@ export interface UserChoices {
   customSteps: LearningStep[];
   completedStepIds: string[];
   completedTopicIds: string[];
+  resourcesByStepId: Record<string, StepResource[]>;
+  customName?: string;
+  customGoal?: string;
 }

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { TRACK_BY_ID } from '../src/data/tracks.ts';
 import { adaptPlan } from '../src/engine/adaptPlan.ts';
-import { enrichCustomStep, matchSafeGuide } from '../src/engine/enrichCustomStep.ts';
+import {
+  enrichCustomStep,
+  matchSafeGuide,
+  sanitizeResourceUrl,
+} from '../src/engine/enrichCustomStep.ts';
 import { parseNote } from '../src/engine/parseNote.ts';
 import { clampDailyHours, scheduleSubtree } from '../src/engine/scheduleSubtree.ts';
 
@@ -11,6 +15,7 @@ const EMPTY_CHOICES = {
   customSteps: [],
   completedStepIds: [],
   completedTopicIds: [],
+  resourcesByStepId: {},
 };
 
 // 1. All 4 tracks start clean (0 added / 0 deferred) by default
@@ -124,4 +129,15 @@ assert.equal(parseNote('Build FastAPI backend').branch, 'backend');
 assert.equal(parseNote('Build a guide').branch, null, 'substring "ui" in build/guide must not match design');
 assert.equal(parseNote('Unrelated gardening').hasUnmatchedText, true);
 
-console.log('ALL 10 ENGINE CHECKS PASSED');
+// 11. Resource URL sanitizer strictly blocks unsafe schemes
+assert.equal(sanitizeResourceUrl('https://roadmap.sh/java'), 'https://roadmap.sh/java');
+assert.equal(sanitizeResourceUrl('http://example.com/guide'), 'http://example.com/guide');
+assert.equal(sanitizeResourceUrl('javascript:alert(1)'), undefined);
+assert.equal(sanitizeResourceUrl('data:text/html,<h1>x</h1>'), undefined);
+assert.equal(sanitizeResourceUrl('not-a-url'), undefined);
+assert.equal(sanitizeResourceUrl('   '), undefined);
+
+// 12. Default frontend student name is Bangladeshi
+assert.equal(TRACK_BY_ID.frontend.profile.name, 'Tanjim Rahman');
+
+console.log('ALL 12 ENGINE CHECKS PASSED');
