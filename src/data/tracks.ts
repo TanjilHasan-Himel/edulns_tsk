@@ -237,7 +237,7 @@ export const TRACKS: TrackConfig[] = [
         branchHint: 'core',
       },
     ],
-    defaultExampleScenarioId: 'robotics',
+    defaultExampleScenarioId: null,
     milestone: {
       id: 'nextjs-auth-unlock',
       title: 'Next.js & Fullstack Bridge',

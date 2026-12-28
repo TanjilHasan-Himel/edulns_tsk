@@ -73,7 +73,7 @@ export function adaptPlan(
   const { branch: activeBranch, topics } = resolveActiveBranch(track, input);
 
   const isBaseline =
-    Boolean(input.isReset) &&
+    (Boolean(input.isReset) || input.scenarioId === null) &&
     choices.customSteps.length === 0 &&
     choices.pinnedIds.length === 0 &&
     choices.skippedIds.length === 0 &&
@@ -284,8 +284,13 @@ export function adaptPlan(
   const milestone = evaluateMilestone(
     track.milestone,
     updatedSteps,
-    allKnownSteps
+    allKnownSteps,
+    choices.completedStepIds
   );
+
+  const completedSet = new Set(choices.completedStepIds);
+  const doneSteps = updatedSteps.filter((s) => completedSet.has(s.id)).length;
+  const totalSteps = updatedSteps.length;
 
   const counts = {
     added: updatedSteps.filter((s) => s.status === 'added' || s.status === 'custom').length,
@@ -298,7 +303,8 @@ export function adaptPlan(
 
   let subline: string;
   if (isBaseline) {
-    subline = 'The original plan is restored. Try a life update or expand any step below.';
+    subline =
+      'Starting clean with 0 changes. Pick a scenario on the left or check steps done.';
   } else if (overBudgetHours > 0) {
     subline = `Pinned steps keep ${formatHours(pinnedHours)} on your route, ${formatHours(overBudgetHours)} over budget.`;
   } else {
@@ -334,5 +340,7 @@ export function adaptPlan(
     scheduleByStepId,
     milestone,
     counts,
+    doneSteps,
+    totalSteps,
   };
 }

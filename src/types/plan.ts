@@ -81,6 +81,7 @@ export interface LearningStep {
   subTopics?: SubTopic[];
   url?: string;
   isCustom?: boolean;
+  isTemplate?: boolean;
 }
 
 export interface MilestoneSpec {
@@ -164,10 +165,14 @@ export interface PlanResult {
   scheduleByStepId: Record<string, SubtreeSchedule>;
   milestone: MilestoneState;
   counts: PlanCounts;
+  doneSteps: number;
+  totalSteps: number;
 }
 
 export interface UserChoices {
   pinnedIds: string[];
   skippedIds: string[];
   customSteps: LearningStep[];
+  completedStepIds: string[];
+  completedTopicIds: string[];
 }

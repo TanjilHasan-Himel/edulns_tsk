@@ -98,14 +98,18 @@ export function scheduleSubtree(
 export function evaluateMilestone(
   spec: MilestoneSpec,
   activeSteps: LearningStep[],
-  allKnownSteps: LearningStep[]
+  allKnownSteps: LearningStep[],
+  completedStepIds: string[] = []
 ): MilestoneState {
-  const activeIds = new Set(activeSteps.map((s) => s.id));
+  const readyIds = new Set([
+    ...activeSteps.map((s) => s.id),
+    ...completedStepIds,
+  ]);
   const titleById = new Map(allKnownSteps.map((s) => [s.id, s.title]));
 
-  const missingIds = spec.requiresStepIds.filter((id) => !activeIds.has(id));
-  const matchedHours = activeSteps
-    .filter((s) => spec.requiresStepIds.includes(s.id))
+  const missingIds = spec.requiresStepIds.filter((id) => !readyIds.has(id));
+  const matchedHours = allKnownSteps
+    .filter((s) => spec.requiresStepIds.includes(s.id) && readyIds.has(s.id))
     .reduce((sum, s) => sum + s.hours, 0);
 
   const requiredHours =
@@ -122,10 +126,10 @@ export function evaluateMilestone(
     .join(' & ');
 
   const reason = unlocked
-    ? `Unlocked — ${formatHours(matchedHours)} prerequisite route is active.`
+    ? `Unlocked — ${formatHours(matchedHours)} prerequisite route is active or done.`
     : missingNames
       ? `Complete or keep ${missingNames} (${formatHours(matchedHours)}/${formatHours(requiredHours)}) to unlock.`
-      : `Needs ${formatHours(requiredHours)} active prerequisite hours (${formatHours(matchedHours)} scheduled).`;
+      : `Needs ${formatHours(requiredHours)} active or completed hours (${formatHours(matchedHours)} counted).`;
 
   return {
     ...spec,
