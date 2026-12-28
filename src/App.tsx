@@ -19,20 +19,22 @@ import type {
   ViewMode,
 } from './types/plan';
 
-const EMPTY_CHOICES: UserChoices = {
-  pinnedIds: [],
-  skippedIds: [],
-  customSteps: [],
-  completedStepIds: [],
-  completedTopicIds: [],
-  resourcesByStepId: {},
-};
+function createEmptyChoices(): UserChoices {
+  return {
+    pinnedIds: [],
+    skippedIds: [],
+    customSteps: [],
+    completedStepIds: [],
+    completedTopicIds: [],
+    resourcesByStepId: {},
+  };
+}
 
 const INITIAL_CHOICES_BY_TRACK: Record<DomainTrackId, UserChoices> = {
-  frontend: { ...EMPTY_CHOICES },
-  'python-backend': { ...EMPTY_CHOICES },
-  'hsc-chemistry': { ...EMPTY_CHOICES },
-  'video-editing': { ...EMPTY_CHOICES },
+  frontend: createEmptyChoices(),
+  'python-backend': createEmptyChoices(),
+  'hsc-chemistry': createEmptyChoices(),
+  'video-editing': createEmptyChoices(),
 };
 
 function getInitialUpdate(trackId: DomainTrackId): LifeUpdateInput {
@@ -89,6 +91,7 @@ export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('compare');
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [isUpdating, setIsUpdating] = useState(false);
+  const [noChangeMessage, setNoChangeMessage] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [routeVersion, setRouteVersion] = useState(1);
   const [announcement, setAnnouncement] = useState('');
@@ -103,6 +106,10 @@ export default function App() {
 
   const appliedUpdate = appliedByTrack[activeTrackId];
   const activeChoices = choicesByTrack[activeTrackId];
+  const hasPendingChanges =
+    draftScenarioId !== appliedUpdate.scenarioId ||
+    draftDailyHours !== appliedUpdate.dailyHours ||
+    draftNote.trim() !== appliedUpdate.note.trim();
   const effectiveProfile = useMemo(
     () => ({
       ...activeTrack.profile,
@@ -149,6 +156,7 @@ export default function App() {
     setDraftDailyHours(savedApplied.dailyHours);
     setDraftNote(savedApplied.note);
     setNoteOpen(Boolean(savedApplied.note.trim()));
+    setNoChangeMessage('');
     setExpandedIds([]);
     setRouteVersion((v) => v + 1);
     setAnnouncement(`Switched to ${TRACK_BY_ID[trackId].label} track.`);
@@ -157,10 +165,20 @@ export default function App() {
   const handleSelectScenario = (id: string, defaultDailyHours: number) => {
     setDraftScenarioId(id);
     setDraftDailyHours(defaultDailyHours);
+    setNoChangeMessage('');
   };
 
   const handleApplyUpdate = () => {
     if (isUpdating) return;
+    if (!hasPendingChanges) {
+      setNoChangeMessage(
+        'Already up to date — pick a scenario, adjust daily pace, or add a note.'
+      );
+      setAnnouncement('No changes to apply.');
+      return;
+    }
+
+    setNoChangeMessage('');
 
     const nextUpdate: LifeUpdateInput = {
       scenarioId: draftScenarioId,
@@ -341,7 +359,7 @@ export default function App() {
     setDraftNote('');
     setNoteOpen(false);
     setExpandedIds([]);
-    updateCurrentChoices(() => ({ ...EMPTY_CHOICES }));
+    updateCurrentChoices(() => createEmptyChoices());
     setAppliedByTrack((prev) => ({
       ...prev,
       [activeTrackId]: {
@@ -406,6 +424,7 @@ export default function App() {
               onSelectTrack={handleSelectTrack}
             />
             <StudentCard
+              key={activeTrackId}
               profile={effectiveProfile}
               onUpdateProfile={handleUpdateProfile}
             />
@@ -415,10 +434,18 @@ export default function App() {
               dailyHours={draftDailyHours}
               note={draftNote}
               noteOpen={noteOpen}
+              hasPendingChanges={hasPendingChanges}
+              noChangeMessage={noChangeMessage}
               isUpdating={isUpdating}
               onSelectScenario={handleSelectScenario}
-              onChangeDailyHours={setDraftDailyHours}
-              onChangeNote={setDraftNote}
+              onChangeDailyHours={(hours) => {
+                setDraftDailyHours(hours);
+                setNoChangeMessage('');
+              }}
+              onChangeNote={(value) => {
+                setDraftNote(value);
+                setNoChangeMessage('');
+              }}
               onToggleNote={() => setNoteOpen((open) => !open)}
               onSubmit={handleApplyUpdate}
             />
@@ -461,6 +488,7 @@ export default function App() {
 
       {/* Custom Step Modal */}
       <AddStepModal
+        key={activeTrackId}
         isOpen={isAddModalOpen}
         weeklyHours={plan.weeklyHours}
         currentPinnedHours={currentPinnedHours}

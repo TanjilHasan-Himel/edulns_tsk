@@ -206,8 +206,8 @@ export function StepCard({
 
       {/* Single balanced action row — no lonely orphan button */}
       {variant === 'updated' && (onToggleDone || onTogglePin || onSkip || canExpand) && (
-        <div className="mt-3 flex items-center justify-between gap-1.5 border-t border-line/70 pt-2.5">
-          <div className="flex items-center gap-1">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 border-t border-line/70 pt-2.5">
+          <div className="flex flex-wrap items-center gap-1">
             {onToggleDone && (
               <button
                 type="button"

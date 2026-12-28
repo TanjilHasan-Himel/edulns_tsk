@@ -1,4 +1,5 @@
-import type { SubTopic } from '../types/plan';
+import { roundHalf } from './scheduleSubtree.ts';
+import type { StepResource, SubTopic } from '../types/plan';
 
 interface GuideRule {
   keywords: string[];
@@ -27,6 +28,14 @@ const GUIDE_ALLOWLIST: GuideRule[] = [
   { keywords: ['chemistry', 'hsc'], label: 'khanacademy.org/chemistry', url: 'https://www.khanacademy.org/science/chemistry' },
 ];
 
+const COMPILED_GUIDES = GUIDE_ALLOWLIST.map((rule) => ({
+  label: rule.label,
+  url: rule.url,
+  patterns: rule.keywords.map((kw) => new RegExp(`\\b${kw}\\b`, 'i')),
+}));
+
+let nextResourceSeq = 1;
+
 export function sanitizeResourceUrl(raw: string): string | undefined {
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
@@ -41,19 +50,41 @@ export function sanitizeResourceUrl(raw: string): string | undefined {
   }
 }
 
+export function createStepResource(
+  rawUrl: string,
+  rawLabel?: string
+): { resource?: StepResource; error?: string } {
+  const safeUrl = sanitizeResourceUrl(rawUrl);
+  if (!safeUrl) {
+    return { error: 'Enter a valid https:// or http:// link.' };
+  }
+  const label =
+    rawLabel?.trim() || safeUrl.replace(/^https?:\/\//, '').slice(0, 32);
+  const id = `res-${Date.now()}-${nextResourceSeq++}`;
+  return {
+    resource: {
+      id,
+      label,
+      url: safeUrl,
+    },
+  };
+}
+
+export function parseStepHours(raw: string | number): number {
+  const numeric = typeof raw === 'number' ? raw : Number(raw.trim());
+  if (!Number.isFinite(numeric) || numeric <= 0) return 1;
+  return Math.max(1, Math.min(20, Math.round(numeric)));
+}
+
 export function matchSafeGuide(title: string): { label: string; url: string } | undefined {
   const normalized = title.trim().toLowerCase();
   if (!normalized) return undefined;
 
-  for (const rule of GUIDE_ALLOWLIST) {
-    const matched = rule.keywords.some((kw) => new RegExp(`\\b${kw}\\b`, 'i').test(normalized));
+  for (const rule of COMPILED_GUIDES) {
+    const matched = rule.patterns.some((pattern) => pattern.test(normalized));
     if (matched) return { label: rule.label, url: rule.url };
   }
   return undefined;
-}
-
-function roundHalf(value: number): number {
-  return Math.max(0.5, Math.round(value * 2) / 2);
 }
 
 /**
@@ -65,8 +96,8 @@ export function enrichCustomStep(
   title: string,
   hours: number,
   rawSubTopics?: string
-): { url?: string; subTopics: SubTopic[]; isTemplate: boolean } {
-  const safeHours = Math.max(1, Math.min(20, Math.round(hours || 1)));
+): { url?: string; subTopics: SubTopic[]; isTemplate: boolean; effectiveHours: number } {
+  const safeHours = parseStepHours(hours);
   const guide = matchSafeGuide(title);
 
   const parsed = (rawSubTopics ?? '')
@@ -91,9 +122,9 @@ export function enrichCustomStep(
   const subTopics: SubTopic[] = labels.map((label, idx) => {
     const isLast = idx === count - 1;
     const chunk = isLast
-      ? roundHalf(remaining)
-      : roundHalf(baseShare > 0 ? baseShare : 0.5);
-    remaining = Math.max(0.5, Math.round((remaining - chunk) * 2) / 2);
+      ? Math.max(0.5, roundHalf(remaining))
+      : Math.max(0.5, roundHalf(baseShare > 0 ? baseShare : 0.5));
+    remaining = Math.max(0.5, roundHalf(remaining - chunk));
 
     return {
       id: `${stepId}-sub-${idx + 1}`,
@@ -109,9 +140,14 @@ export function enrichCustomStep(
     };
   });
 
+  const effectiveHours = roundHalf(
+    subTopics.reduce((sum, topic) => sum + topic.hours, 0)
+  );
+
   return {
     url: guide?.url,
     subTopics,
     isTemplate: !isUserProvided,
+    effectiveHours,
   };
 }

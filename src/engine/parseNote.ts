@@ -43,6 +43,12 @@ const BRANCH_KEYWORDS: Array<{
   },
 ];
 
+const COMPILED_BRANCH_KEYWORDS = BRANCH_KEYWORDS.map((rule) => ({
+  branch: rule.branch,
+  label: rule.label,
+  patterns: rule.words.map((word) => new RegExp(`\\b${word}\\b`, 'i')),
+}));
+
 export function parseNote(rawNote: string): NoteIntent {
   const normalized = rawNote.trim().toLowerCase();
   if (!normalized) {
@@ -52,11 +58,8 @@ export function parseNote(rawNote: string): NoteIntent {
   const matchedBranches: BranchKind[] = [];
   const topics: string[] = [];
 
-  for (const rule of BRANCH_KEYWORDS) {
-    const matched = rule.words.some((word) => {
-      const pattern = new RegExp(`\\b${word}\\b`, 'i');
-      return pattern.test(normalized);
-    });
+  for (const rule of COMPILED_BRANCH_KEYWORDS) {
+    const matched = rule.patterns.some((pattern) => pattern.test(normalized));
     if (matched) {
       matchedBranches.push(rule.branch);
       topics.push(rule.label);

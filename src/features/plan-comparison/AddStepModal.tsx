@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -8,12 +8,13 @@ import {
   RouteIcon,
 } from '../../components/Icons';
 import {
+  createStepResource,
   enrichCustomStep,
   matchSafeGuide,
-  sanitizeResourceUrl,
+  parseStepHours,
 } from '../../engine/enrichCustomStep';
 import { formatHours } from '../../engine/scheduleSubtree';
-import type { LearningStep, StepCategory } from '../../types/plan';
+import type { LearningStep, StepCategory, StepResource } from '../../types/plan';
 
 interface AddStepModalProps {
   isOpen: boolean;
@@ -34,6 +35,9 @@ const CUSTOM_CATEGORIES: Extract<StepCategory, 'Practice' | 'Project' | 'New ski
   'New skill',
 ];
 
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function AddStepModal({
   isOpen,
   weeklyHours,
@@ -49,34 +53,110 @@ export function AddStepModal({
   const [tab, setTab] = useState<'custom' | 'list'>('custom');
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<'Practice' | 'Project' | 'New skill'>('Practice');
-  const [hours, setHours] = useState(4);
+  const [hoursInput, setHoursInput] = useState('4');
   const [subTopicsText, setSubTopicsText] = useState('');
   const [resourceLabel, setResourceLabel] = useState('');
   const [resourceUrl, setResourceUrl] = useState('');
   const [error, setError] = useState('');
+
+  const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  const resetDraft = useCallback(() => {
+    setTab('custom');
+    setTitle('');
+    setCategory('Practice');
+    setHoursInput('4');
+    setSubTopicsText('');
+    setResourceLabel('');
+    setResourceUrl('');
+    setError('');
+  }, []);
+
+  const handleClose = useCallback(() => {
+    resetDraft();
+    onClose();
+  }, [onClose, resetDraft]);
 
   useEffect(() => {
     if (!isOpen) return;
-    setError('');
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
     const timer = window.setTimeout(() => {
-      if (tab === 'custom') inputRef.current?.focus();
+      if (tab === 'custom' && inputRef.current) {
+        inputRef.current.focus();
+      } else {
+        closeButtonRef.current?.focus();
+      }
     }, 40);
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.clearTimeout(timer);
+      const prev = previousFocusRef.current;
+      if (prev && prev.isConnected) {
+        window.setTimeout(() => prev.focus(), 0);
+      }
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        handleClose();
+        return;
+      }
+
+      if (event.key === 'Tab' && dialogRef.current) {
+        const focusables = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+
+        if (event.shiftKey) {
+          if (
+            document.activeElement === first ||
+            !dialogRef.current.contains(document.activeElement)
+          ) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (
+          document.activeElement === last ||
+          !dialogRef.current.contains(document.activeElement)
+        ) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, tab, onClose]);
+  }, [isOpen, handleClose]);
 
   if (!isOpen) return null;
 
+  const parsedHours = parseStepHours(hoursInput);
+  const enrichedPreview = enrichCustomStep(
+    'preview',
+    title.trim() || 'Custom step',
+    parsedHours,
+    subTopicsText
+  );
+  const effectiveHours = enrichedPreview.effectiveHours;
   const matchedGuide = matchSafeGuide(title);
-  const projectedPinned = currentPinnedHours + (Number.isFinite(hours) ? hours : 0);
+  const projectedPinned = currentPinnedHours + effectiveHours;
   const overBy = Math.max(0, projectedPinned - weeklyHours);
   const activeSet = new Set(activeStepIds);
   const pinnedSet = new Set(pinnedIds);
@@ -91,60 +171,49 @@ export function AddStepModal({
       return;
     }
 
-    const stepId = `custom-${Date.now()}`;
-    const safeHours = Math.max(1, Math.min(20, Math.round(hours || 1)));
-    const enriched = enrichCustomStep(stepId, cleaned, safeHours, subTopicsText);
-
-    let safeResourceUrl: string | undefined;
+    let resources: StepResource[] | undefined;
+    let firstResourceUrl: string | undefined;
     if (resourceUrl.trim()) {
-      safeResourceUrl = sanitizeResourceUrl(resourceUrl);
-      if (!safeResourceUrl) {
-        setError('Resource link must start with https:// or http://');
+      const { resource, error: resError } = createStepResource(
+        resourceUrl,
+        resourceLabel
+      );
+      if (!resource) {
+        setError(resError ?? 'Resource link must start with https:// or http://');
         return;
       }
+      resources = [resource];
+      firstResourceUrl = resource.url;
     }
+
+    const stepId = `custom-${Date.now()}`;
+    const enriched = enrichCustomStep(stepId, cleaned, parsedHours, subTopicsText);
 
     onAdd({
       id: stepId,
       title: cleaned,
       category,
-      hours: safeHours,
+      hours: enriched.effectiveHours,
       branch: 'custom',
       isCustom: true,
-      url: safeResourceUrl ?? enriched.url,
-      resources: safeResourceUrl
-        ? [
-            {
-              id: `res-${Date.now()}`,
-              label:
-                resourceLabel.trim() ||
-                safeResourceUrl.replace(/^https?:\/\//, '').slice(0, 32),
-              url: safeResourceUrl,
-            },
-          ]
-        : undefined,
+      url: firstResourceUrl ?? enriched.url,
+      resources,
       subTopics: enriched.subTopics,
       isTemplate: enriched.isTemplate,
     });
 
-    setTitle('');
-    setCategory('Practice');
-    setHours(4);
-    setSubTopicsText('');
-    setResourceLabel('');
-    setResourceUrl('');
-    setError('');
-    onClose();
+    handleClose();
   };
 
   return (
     <div
       className="animate-backdrop-fade fixed inset-0 z-50 flex items-center justify-center bg-dark/55 p-4 backdrop-blur-[3px]"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) handleClose();
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-step-title"
@@ -169,8 +238,9 @@ export function AddStepModal({
           </div>
 
           <button
+            ref={closeButtonRef}
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close dialog"
             className="flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-muted transition hover:border-line hover:bg-field hover:text-ink"
           >
@@ -186,8 +256,10 @@ export function AddStepModal({
         >
           <button
             type="button"
+            id="modal-tab-custom"
             role="tab"
             aria-selected={tab === 'custom'}
+            aria-controls="modal-panel-custom"
             onClick={() => setTab('custom')}
             className={`rounded-lg py-1.5 text-[13px] font-semibold transition ${
               tab === 'custom'
@@ -199,8 +271,10 @@ export function AddStepModal({
           </button>
           <button
             type="button"
+            id="modal-tab-list"
             role="tab"
             aria-selected={tab === 'list'}
+            aria-controls="modal-panel-list"
             onClick={() => setTab('list')}
             className={`rounded-lg py-1.5 text-[13px] font-semibold transition ${
               tab === 'list'
@@ -213,7 +287,13 @@ export function AddStepModal({
         </div>
 
         {tab === 'custom' ? (
-          <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          <form
+            id="modal-panel-custom"
+            role="tabpanel"
+            aria-labelledby="modal-tab-custom"
+            onSubmit={handleSubmit}
+            className="mt-4 space-y-4"
+          >
             <div>
               <label
                 htmlFor="custom-step-name"
@@ -232,7 +312,7 @@ export function AddStepModal({
                   if (error) setError('');
                 }}
                 placeholder="e.g. Learn Java OOP, Docker, or Physics"
-                className="mt-1.5 w-full rounded-xl border border-line bg-paper/80 px-3.5 py-2.5 text-[14px] text-ink placeholder:text-muted/70 transition focus:border-ink focus:bg-paper focus:outline-none"
+                className="mt-1.5 w-full rounded-xl border border-line bg-paper/80 px-3.5 py-2.5 text-[14px] text-ink placeholder:text-muted transition focus:border-ink focus:bg-paper focus:outline-none"
               />
               {matchedGuide && (
                 <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-sage-ink font-mono-label">
@@ -287,8 +367,8 @@ export function AddStepModal({
                   min={1}
                   max={20}
                   required
-                  value={hours}
-                  onChange={(e) => setHours(Number(e.target.value))}
+                  value={hoursInput}
+                  onChange={(e) => setHoursInput(e.target.value)}
                   className="mt-1.5 w-full rounded-xl border border-line bg-paper/80 px-3 py-2.5 text-[14px] text-ink font-mono-label tabular-nums transition focus:border-ink focus:bg-paper focus:outline-none"
                 />
               </div>
@@ -308,7 +388,7 @@ export function AddStepModal({
                 value={subTopicsText}
                 onChange={(e) => setSubTopicsText(e.target.value)}
                 placeholder="e.g. Syntax, OOP, Mini app"
-                className="mt-1.5 w-full rounded-xl border border-line bg-paper/80 px-3.5 py-2 text-[13px] text-ink placeholder:text-muted/70 transition focus:border-ink focus:bg-paper focus:outline-none"
+                className="mt-1.5 w-full rounded-xl border border-line bg-paper/80 px-3.5 py-2 text-[13px] text-ink placeholder:text-muted transition focus:border-ink focus:bg-paper focus:outline-none"
               />
               <p className="mt-1 text-[11px] text-muted">
                 Comma-separated (max 6). Leave blank for a 3-part custom template (no live AI yet).
@@ -320,24 +400,36 @@ export function AddStepModal({
                 Resource link (optional)
               </span>
               <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <input
-                  type="text"
-                  maxLength={40}
-                  value={resourceLabel}
-                  onChange={(e) => setResourceLabel(e.target.value)}
-                  placeholder="Label (e.g. Official docs)"
-                  className="w-full rounded-xl border border-line bg-paper/80 px-3 py-2 text-[13px] text-ink placeholder:text-muted/70 transition focus:border-ink focus:bg-paper focus:outline-none"
-                />
-                <input
-                  type="url"
-                  value={resourceUrl}
-                  onChange={(e) => {
-                    setResourceUrl(e.target.value);
-                    if (error) setError('');
-                  }}
-                  placeholder="https://..."
-                  className="w-full rounded-xl border border-line bg-paper/80 px-3 py-2 text-[13px] text-ink placeholder:text-muted/70 transition focus:border-ink focus:bg-paper focus:outline-none"
-                />
+                <div>
+                  <label htmlFor="custom-resource-label" className="sr-only">
+                    Resource label
+                  </label>
+                  <input
+                    id="custom-resource-label"
+                    type="text"
+                    maxLength={40}
+                    value={resourceLabel}
+                    onChange={(e) => setResourceLabel(e.target.value)}
+                    placeholder="Label (e.g. Official docs)"
+                    className="w-full rounded-xl border border-line bg-paper/80 px-3 py-2 text-[13px] text-ink placeholder:text-muted transition focus:border-ink focus:bg-paper focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="custom-resource-url" className="sr-only">
+                    Resource URL
+                  </label>
+                  <input
+                    id="custom-resource-url"
+                    type="url"
+                    value={resourceUrl}
+                    onChange={(e) => {
+                      setResourceUrl(e.target.value);
+                      if (error) setError('');
+                    }}
+                    placeholder="https://..."
+                    className="w-full rounded-xl border border-line bg-paper/80 px-3 py-2 text-[13px] text-ink placeholder:text-muted transition focus:border-ink focus:bg-paper focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
 
@@ -350,12 +442,13 @@ export function AddStepModal({
             >
               {overBy > 0 ? (
                 <>
-                  This will reserve <strong>{projectedPinned}h</strong> of pinned steps —{' '}
-                  <strong>{overBy}h over</strong> your current {weeklyHours}h weekly budget.
+                  This will reserve <strong>{formatHours(projectedPinned)}</strong> of pinned steps —{' '}
+                  <strong>{formatHours(overBy)} over</strong> your current {formatHours(weeklyHours)} weekly budget.
                 </>
               ) : (
                 <>
-                  Reserves time in your current <strong>{weeklyHours}h</strong> weekly budget.
+                  Reserves <strong>{formatHours(effectiveHours)}</strong> in your current{' '}
+                  <strong>{formatHours(weeklyHours)}</strong> weekly budget.
                 </>
               )}
             </div>
@@ -363,7 +456,7 @@ export function AddStepModal({
             <div className="flex items-center justify-end gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleClose}
                 className="rounded-xl border border-line bg-paper px-4 py-2.5 text-[13px] font-semibold text-ink transition hover:bg-field"
               >
                 Cancel
@@ -378,7 +471,12 @@ export function AddStepModal({
             </div>
           </form>
         ) : (
-          <div className="mt-4 space-y-2">
+          <div
+            id="modal-panel-list"
+            role="tabpanel"
+            aria-labelledby="modal-tab-list"
+            className="mt-4 space-y-2"
+          >
             <p className="text-[12px] text-muted">
               Check steps to pin onto your route. Uncheck to remove or skip.
             </p>
@@ -429,7 +527,7 @@ export function AddStepModal({
             <div className="flex justify-end pt-2">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleClose}
                 className="rounded-xl bg-lime px-4 py-2 font-display text-[13px] font-bold text-ink transition hover:bg-lime-hover"
               >
                 Done

@@ -7,7 +7,7 @@ import {
   FlameIcon,
   PlusIcon,
 } from '../../components/Icons';
-import { sanitizeResourceUrl } from '../../engine/enrichCustomStep';
+import { createStepResource } from '../../engine/enrichCustomStep';
 import { formatHours } from '../../engine/scheduleSubtree';
 import type { StepResource, SubtreeSchedule } from '../../types/plan';
 
@@ -43,17 +43,12 @@ export function SubtreeDrawer({
 
   const handleSaveResource = (e: React.FormEvent) => {
     e.preventDefault();
-    const safeUrl = sanitizeResourceUrl(resUrl);
-    if (!safeUrl) {
-      setResError('Enter a valid https:// or http:// link.');
+    const { resource, error } = createStepResource(resUrl, resLabel);
+    if (!resource) {
+      setResError(error ?? 'Enter a valid https:// or http:// link.');
       return;
     }
-    const label = resLabel.trim() || safeUrl.replace(/^https?:\/\//, '').slice(0, 32);
-    onAddResource?.(schedule.stepId, {
-      id: `res-${Date.now()}`,
-      label,
-      url: safeUrl,
-    });
+    onAddResource?.(schedule.stepId, resource);
     setResLabel('');
     setResUrl('');
     setResError('');
@@ -63,6 +58,7 @@ export function SubtreeDrawer({
   return (
     <div
       aria-hidden={!isOpen}
+      inert={!isOpen}
       className={`grid transition-[grid-template-rows,opacity] duration-250 ease-out ${
         isOpen
           ? 'mt-3 grid-rows-[1fr] opacity-100'
@@ -239,24 +235,36 @@ export function SubtreeDrawer({
               {addingRes && (
                 <form onSubmit={handleSaveResource} className="animate-pop-in mt-2 space-y-1.5">
                   <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                    <input
-                      type="text"
-                      maxLength={40}
-                      value={resLabel}
-                      onChange={(e) => setResLabel(e.target.value)}
-                      placeholder="Label (e.g. YouTube crash course)"
-                      className="rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[12px] text-ink focus:border-ink focus:outline-none"
-                    />
-                    <input
-                      type="url"
-                      value={resUrl}
-                      onChange={(e) => {
-                        setResUrl(e.target.value);
-                        if (resError) setResError('');
-                      }}
-                      placeholder="https://..."
-                      className="rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[12px] text-ink focus:border-ink focus:outline-none"
-                    />
+                    <div>
+                      <label htmlFor={`res-label-${schedule.stepId}`} className="sr-only">
+                        Resource label
+                      </label>
+                      <input
+                        id={`res-label-${schedule.stepId}`}
+                        type="text"
+                        maxLength={40}
+                        value={resLabel}
+                        onChange={(e) => setResLabel(e.target.value)}
+                        placeholder="Label (e.g. YouTube crash course)"
+                        className="w-full rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[12px] text-ink placeholder:text-muted focus:border-ink focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={`res-url-${schedule.stepId}`} className="sr-only">
+                        Resource URL
+                      </label>
+                      <input
+                        id={`res-url-${schedule.stepId}`}
+                        type="url"
+                        value={resUrl}
+                        onChange={(e) => {
+                          setResUrl(e.target.value);
+                          if (resError) setResError('');
+                        }}
+                        placeholder="https://..."
+                        className="w-full rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[12px] text-ink placeholder:text-muted focus:border-ink focus:outline-none"
+                      />
+                    </div>
                   </div>
                   {resError && (
                     <p role="alert" className="text-[11px] text-amber-ink">

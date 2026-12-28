@@ -94,7 +94,6 @@ export function adaptPlan(
     allKnownSteps.map((s) => [s.id, s])
   );
   const baselineIds = new Set(track.baselineSteps.map((s) => s.id));
-  const additionIds = new Set(additions.map((s) => s.id));
 
   // 1. Pinned steps always stay (never silently drop user choices).
   const updatedSteps: PlannedStep[] = [];
@@ -102,8 +101,9 @@ export function adaptPlan(
   let remainingBudget = weeklyHours;
 
   for (const id of choices.pinnedIds) {
+    if (usedIds.has(id) || skippedSet.has(id)) continue;
     const step = catalogById.get(id);
-    if (!step || skippedSet.has(id)) continue;
+    if (!step) continue;
 
     updatedSteps.push({
       ...step,
@@ -190,6 +190,25 @@ export function adaptPlan(
     }
   }
 
+  // 2b. Unpinned, non-skipped custom steps fit into remaining budget or defer cleanly.
+  const deferredCustomSteps: PlannedStep[] = [];
+  for (const step of choices.customSteps) {
+    if (usedIds.has(step.id) || skippedSet.has(step.id)) continue;
+    const fitted = pushIfFits(
+      step,
+      'custom',
+      'Your own step fitted into your weekly study budget.'
+    );
+    if (!fitted) {
+      deferredCustomSteps.push({
+        ...step,
+        status: 'deferred',
+        pinned: false,
+        reason: 'Paused — exceeds your remaining weekly budget unless pinned.',
+      });
+    }
+  }
+
   // 3. Bite-sized fallback when tight budget leaves room only for a short step.
   const hasRecommended = updatedSteps.some((s) => !s.isCustom);
   if (
@@ -214,13 +233,6 @@ export function adaptPlan(
       'added',
       'Keeps momentum steady without overloading your week.'
     );
-  }
-
-  // Ensure unpinned branch additions always display as Added.
-  for (const step of updatedSteps) {
-    if (!step.pinned && !baselineIds.has(step.id) && additionIds.has(step.id)) {
-      step.status = 'added';
-    }
   }
 
   // 4. Column A (Original plan) statuses + clear 1-line reasons.
@@ -250,7 +262,7 @@ export function adaptPlan(
       status: 'deferred',
       pinned: false,
       reason:
-        activeBranch !== 'core' && !isBaseline && activeBranch === 'robotics'
+        !isBaseline && activeBranch === 'robotics'
           ? 'Paused to make room for your robotics shift this week.'
           : 'Does not fit your current weekly time budget.',
     };
@@ -265,7 +277,12 @@ export function adaptPlan(
 
   // 6. Compute Day 1..N sub-tree schedules for every visible step + prerequisite unlock gate.
   const scheduleByStepId: Record<string, SubtreeSchedule> = {};
-  for (const step of [...updatedSteps, ...originalSteps]) {
+  for (const step of [
+    ...updatedSteps,
+    ...originalSteps,
+    ...skippedSteps,
+    ...deferredCustomSteps,
+  ]) {
     if (!scheduleByStepId[step.id]) {
       scheduleByStepId[step.id] = scheduleSubtree(step, dailyHours);
     }
@@ -294,7 +311,9 @@ export function adaptPlan(
 
   const counts = {
     added: updatedSteps.filter((s) => s.status === 'added' || s.status === 'custom').length,
-    deferred: originalSteps.filter((s) => s.status === 'deferred').length,
+    deferred:
+      originalSteps.filter((s) => s.status === 'deferred').length +
+      deferredCustomSteps.length,
     skipped: skippedSteps.length,
     retained: updatedSteps.filter(
       (s) => s.status === 'retained' && baselineIds.has(s.id)
@@ -337,6 +356,7 @@ export function adaptPlan(
     originalSteps,
     updatedSteps,
     skippedSteps,
+    deferredCustomSteps,
     scheduleByStepId,
     milestone,
     counts,
