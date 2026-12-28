@@ -10,7 +10,7 @@ import {
   UnlockIcon,
 } from '../../components/Icons';
 import { formatHours } from '../../engine/scheduleSubtree';
-import type { PlanResult, StudentProfile, ViewMode } from '../../types/plan';
+import type { PlanResult, StepResource, StudentProfile, ViewMode } from '../../types/plan';
 import { RoadmapView } from './RoadmapView';
 import { StepCard } from './StepCard';
 
@@ -21,11 +21,14 @@ interface PlanPanelProps {
   expandedIds: string[];
   completedStepIds: string[];
   completedTopicIds: string[];
+  resourcesByStepId: Record<string, StepResource[]>;
   isUpdating: boolean;
   onChangeView: (mode: ViewMode) => void;
   onToggleExpand: (id: string) => void;
   onToggleDoneStep: (id: string) => void;
   onToggleDoneTopic: (topicId: string) => void;
+  onAddResource: (stepId: string, resource: StepResource) => void;
+  onRemoveResource: (stepId: string, resourceId: string) => void;
   onTogglePin: (id: string) => void;
   onSkip: (id: string) => void;
   onRestore: (id: string) => void;
@@ -40,11 +43,14 @@ export function PlanPanel({
   expandedIds,
   completedStepIds,
   completedTopicIds,
+  resourcesByStepId,
   isUpdating,
   onChangeView,
   onToggleExpand,
   onToggleDoneStep,
   onToggleDoneTopic,
+  onAddResource,
+  onRemoveResource,
   onTogglePin,
   onSkip,
   onRestore,
@@ -169,22 +175,30 @@ export function PlanPanel({
         </div>
       </div>
 
-      {/* Liquid Glass Toggle + Unlock Status */}
+      {/* Liquid Glass Animated Sliding Toggle + Unlock Status */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
         <div
           role="tablist"
           aria-label="Plan display mode"
-          className="glass-pill glass-refract inline-flex rounded-xl p-1"
+          className="glass-pill glass-refract relative grid w-[226px] grid-cols-2 rounded-xl p-1"
         >
+          {/* Animated sliding indicator pill */}
+          <span
+            aria-hidden="true"
+            className={`pill-slider pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-lg ${
+              viewMode === 'timeline'
+                ? 'translate-x-full bg-ink shadow-[0_3px_10px_rgba(34,41,32,0.24)]'
+                : 'translate-x-0 bg-paper shadow-[0_2px_8px_rgba(34,41,32,0.12)]'
+            }`}
+          />
+
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === 'compare'}
             onClick={() => onChangeView('compare')}
-            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-all duration-150 ${
-              viewMode === 'compare'
-                ? 'bg-paper text-ink shadow-[0_2px_6px_rgba(34,41,32,0.1)]'
-                : 'text-muted hover:text-ink'
+            className={`relative z-10 inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors duration-200 ${
+              viewMode === 'compare' ? 'text-ink' : 'text-muted hover:text-ink'
             }`}
           >
             <ColumnsIcon className="h-3.5 w-3.5" />
@@ -196,10 +210,8 @@ export function PlanPanel({
             role="tab"
             aria-selected={viewMode === 'timeline'}
             onClick={() => onChangeView('timeline')}
-            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-all duration-150 ${
-              viewMode === 'timeline'
-                ? 'bg-ink text-lime shadow-[0_2px_8px_rgba(34,41,32,0.2)]'
-                : 'text-muted hover:text-ink'
+            className={`relative z-10 inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors duration-200 ${
+              viewMode === 'timeline' ? 'text-lime' : 'text-muted hover:text-ink'
             }`}
           >
             <BranchIcon className="h-3.5 w-3.5" />
@@ -325,10 +337,13 @@ export function PlanPanel({
                       isExpanded={expandedSet.has(step.id)}
                       isDone={doneStepSet.has(step.id)}
                       completedTopicIds={completedTopicIds}
+                      resources={resourcesByStepId[step.id] ?? step.resources ?? []}
                       disabled={isUpdating}
                       onToggleExpand={onToggleExpand}
                       onToggleDone={onToggleDoneStep}
                       onToggleDoneTopic={onToggleDoneTopic}
+                      onAddResource={onAddResource}
+                      onRemoveResource={onRemoveResource}
                       onTogglePin={onTogglePin}
                       onSkip={onSkip}
                     />
@@ -343,9 +358,12 @@ export function PlanPanel({
             profile={profile}
             completedStepIds={completedStepIds}
             completedTopicIds={completedTopicIds}
+            resourcesByStepId={resourcesByStepId}
             disabled={isUpdating}
             onToggleDoneStep={onToggleDoneStep}
             onToggleDoneTopic={onToggleDoneTopic}
+            onAddResource={onAddResource}
+            onRemoveResource={onRemoveResource}
             onTogglePin={onTogglePin}
             onSkip={onSkip}
             onRestore={onRestore}

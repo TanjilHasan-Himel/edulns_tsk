@@ -7,7 +7,12 @@ import {
   PinIcon,
 } from '../../components/Icons';
 import { formatHours } from '../../engine/scheduleSubtree';
-import type { PlannedStep, StepStatus, SubtreeSchedule } from '../../types/plan';
+import type {
+  PlannedStep,
+  StepResource,
+  StepStatus,
+  SubtreeSchedule,
+} from '../../types/plan';
 import { SubtreeDrawer } from './SubtreeDrawer';
 
 interface StepCardProps {
@@ -18,10 +23,13 @@ interface StepCardProps {
   isExpanded?: boolean;
   isDone?: boolean;
   completedTopicIds?: string[];
+  resources?: StepResource[];
   disabled?: boolean;
   onToggleExpand?: (id: string) => void;
   onToggleDone?: (id: string) => void;
   onToggleDoneTopic?: (topicId: string) => void;
+  onAddResource?: (stepId: string, resource: StepResource) => void;
+  onRemoveResource?: (stepId: string, resourceId: string) => void;
   onTogglePin?: (id: string) => void;
   onSkip?: (id: string) => void;
 }
@@ -57,10 +65,13 @@ export function StepCard({
   isExpanded = false,
   isDone = false,
   completedTopicIds = [],
+  resources = [],
   disabled = false,
   onToggleExpand,
   onToggleDone,
   onToggleDoneTopic,
+  onAddResource,
+  onRemoveResource,
   onTogglePin,
   onSkip,
 }: StepCardProps) {
@@ -164,6 +175,14 @@ export function StepCard({
               <span className="whitespace-nowrap">{topicCount} sub-topics</span>
             </>
           )}
+          {resources.length > 0 && (
+            <>
+              {' · '}
+              <span className="whitespace-nowrap text-sage-ink">
+                {resources.length} {resources.length === 1 ? 'link' : 'links'}
+              </span>
+            </>
+          )}
         </p>
 
         {step.isTemplate && variant === 'updated' && (
@@ -185,53 +204,57 @@ export function StepCard({
         </p>
       )}
 
+      {/* Single balanced action row — no lonely orphan button */}
       {variant === 'updated' && (onToggleDone || onTogglePin || onSkip || canExpand) && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 sm:gap-2">
-          {onToggleDone && (
-            <button
-              type="button"
-              disabled={disabled}
-              aria-pressed={isDone}
-              onClick={() => onToggleDone(step.id)}
-              className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition active:scale-95 disabled:opacity-50 ${
-                isDone
-                  ? 'border-ink bg-ink text-lime'
-                  : 'border-line bg-paper text-ink hover:border-line-strong hover:bg-field'
-              }`}
-            >
-              <CheckIcon className="h-3.5 w-3.5" />
-              {isDone ? 'Done' : 'Mark done'}
-            </button>
-          )}
+        <div className="mt-3 flex items-center justify-between gap-1.5 border-t border-line/70 pt-2.5">
+          <div className="flex items-center gap-1">
+            {onToggleDone && (
+              <button
+                type="button"
+                disabled={disabled}
+                aria-pressed={isDone}
+                aria-label={isDone ? `Mark ${step.title} not done` : `Mark ${step.title} done`}
+                onClick={() => onToggleDone(step.id)}
+                className={`spring-btn inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11.5px] font-semibold disabled:opacity-50 ${
+                  isDone
+                    ? 'border-ink bg-ink text-lime'
+                    : 'border-line bg-paper text-ink hover:border-line-strong hover:bg-field'
+                }`}
+              >
+                <CheckIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>Done</span>
+              </button>
+            )}
 
-          {onTogglePin && (
-            <button
-              type="button"
-              disabled={disabled}
-              aria-pressed={step.pinned}
-              onClick={() => onTogglePin(step.id)}
-              className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition active:scale-95 disabled:opacity-50 ${
-                step.pinned
-                  ? 'border-ink bg-lime text-ink hover:bg-lime-hover'
-                  : 'border-line bg-paper text-ink hover:border-line-strong hover:bg-field'
-              }`}
-            >
-              <PinIcon className="h-3.5 w-3.5" filled={step.pinned} />
-              {step.pinned ? 'Pinned' : 'Pin'}
-            </button>
-          )}
+            {onTogglePin && (
+              <button
+                type="button"
+                disabled={disabled}
+                aria-pressed={step.pinned}
+                onClick={() => onTogglePin(step.id)}
+                className={`spring-btn inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11.5px] font-semibold disabled:opacity-50 ${
+                  step.pinned
+                    ? 'border-ink bg-lime text-ink hover:bg-lime-hover'
+                    : 'border-line bg-paper text-ink hover:border-line-strong hover:bg-field'
+                }`}
+              >
+                <PinIcon className="h-3.5 w-3.5 shrink-0" filled={step.pinned} />
+                <span>{step.pinned ? 'Pinned' : 'Pin'}</span>
+              </button>
+            )}
 
-          {onSkip && (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onSkip(step.id)}
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-transparent px-2 py-1.5 text-[12px] font-medium text-muted transition hover:border-line hover:bg-field hover:text-ink active:scale-95 disabled:opacity-50"
-            >
-              <CloseIcon className="h-3.5 w-3.5" />
-              Skip
-            </button>
-          )}
+            {onSkip && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onSkip(step.id)}
+                className="spring-btn inline-flex h-8 items-center gap-1 rounded-lg border border-transparent px-2 text-[11.5px] font-medium text-muted hover:border-line hover:bg-field hover:text-ink disabled:opacity-50"
+              >
+                <CloseIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>Skip</span>
+              </button>
+            )}
+          </div>
 
           {canExpand && schedule && (
             <button
@@ -239,18 +262,18 @@ export function StepCard({
               disabled={disabled}
               aria-expanded={isExpanded}
               onClick={() => onToggleExpand?.(step.id)}
-              className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition active:scale-95 disabled:opacity-50 sm:ml-auto ${
+              className={`spring-btn inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2 text-[11.5px] font-semibold disabled:opacity-50 ${
                 isExpanded
                   ? 'border-ink bg-ink text-lime'
-                  : 'border-line bg-field/80 text-ink hover:border-line-strong hover:bg-paper'
+                  : 'border-line bg-field/90 text-ink hover:border-line-strong hover:bg-paper'
               }`}
             >
-              <LayersIcon className="h-3.5 w-3.5" />
+              <LayersIcon className="h-3.5 w-3.5 shrink-0" />
               <span className="whitespace-nowrap">
-                {isExpanded ? 'Hide' : `${schedule.totalDays}d plan`}
+                {isExpanded ? 'Hide' : `${schedule.totalDays}d`}
               </span>
               <ChevronDownIcon
-                className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
                   isExpanded ? 'rotate-180' : ''
                 }`}
               />
@@ -265,7 +288,10 @@ export function StepCard({
           isOpen={isExpanded}
           accent={isHighlighted ? 'sage' : 'default'}
           completedTopicIds={completedTopicIds}
+          resources={resources}
           onToggleDoneTopic={onToggleDoneTopic}
+          onAddResource={onAddResource}
+          onRemoveResource={onRemoveResource}
         />
       )}
     </article>
