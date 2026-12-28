@@ -22,6 +22,8 @@ const EMPTY_CHOICES: UserChoices = {
   pinnedIds: [],
   skippedIds: [],
   customSteps: [],
+  completedStepIds: [],
+  completedTopicIds: [],
 };
 
 const INITIAL_CHOICES_BY_TRACK: Record<DomainTrackId, UserChoices> = {
@@ -112,6 +114,13 @@ export default function App() {
         .reduce((sum, step) => sum + step.hours, 0),
     [plan.updatedSteps]
   );
+
+  const catalogSteps = useMemo(() => {
+    const branchItems = Object.values(activeTrack.branchCatalog).flatMap(
+      (items) => items ?? []
+    );
+    return [...activeTrack.baselineSteps, ...branchItems, activeTrack.fallbackStep];
+  }, [activeTrack]);
 
   const updateCurrentChoices = (
     updater: (prev: UserChoices) => UserChoices
@@ -209,6 +218,55 @@ export default function App() {
     setExpandedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
+  };
+
+  const handleToggleDoneStep = (id: string) => {
+    updateCurrentChoices((prev) => {
+      const exists = prev.completedStepIds.includes(id);
+      const completedStepIds = exists
+        ? prev.completedStepIds.filter((item) => item !== id)
+        : [...prev.completedStepIds, id];
+      setAnnouncement(exists ? 'Step marked incomplete.' : 'Step marked done.');
+      return { ...prev, completedStepIds };
+    });
+  };
+
+  const handleToggleDoneTopic = (topicId: string) => {
+    updateCurrentChoices((prev) => {
+      const exists = prev.completedTopicIds.includes(topicId);
+      const completedTopicIds = exists
+        ? prev.completedTopicIds.filter((item) => item !== topicId)
+        : [...prev.completedTopicIds, topicId];
+      return { ...prev, completedTopicIds };
+    });
+  };
+
+  const handleToggleCatalogStep = (id: string) => {
+    const isCurrentlyActive = plan.updatedSteps.some((s) => s.id === id);
+    updateCurrentChoices((prev) => {
+      if (isCurrentlyActive) {
+        return {
+          ...prev,
+          pinnedIds: prev.pinnedIds.filter((item) => item !== id),
+          skippedIds: prev.skippedIds.includes(id)
+            ? prev.skippedIds
+            : [...prev.skippedIds, id],
+        };
+      }
+      return {
+        ...prev,
+        pinnedIds: prev.pinnedIds.includes(id) ? prev.pinnedIds : [id, ...prev.pinnedIds],
+        skippedIds: prev.skippedIds.filter((item) => item !== id),
+      };
+    });
+    setAppliedByTrack((prev) => ({
+      ...prev,
+      [activeTrackId]: {
+        ...prev[activeTrackId],
+        isExample: false,
+        isReset: false,
+      },
+    }));
   };
 
   const handleAddCustomStep = (step: LearningStep) => {
@@ -325,10 +383,13 @@ export default function App() {
               profile={activeTrack.profile}
               viewMode={viewMode}
               expandedIds={expandedIds}
+              completedStepIds={activeChoices.completedStepIds}
+              completedTopicIds={activeChoices.completedTopicIds}
               isUpdating={isUpdating}
-              isExample={Boolean(appliedUpdate.isExample)}
               onChangeView={setViewMode}
               onToggleExpand={handleToggleExpand}
+              onToggleDoneStep={handleToggleDoneStep}
+              onToggleDoneTopic={handleToggleDoneTopic}
               onTogglePin={handleTogglePin}
               onSkip={handleSkip}
               onRestore={handleRestore}
@@ -352,8 +413,13 @@ export default function App() {
         isOpen={isAddModalOpen}
         weeklyHours={plan.weeklyHours}
         currentPinnedHours={currentPinnedHours}
+        catalogSteps={catalogSteps}
+        activeStepIds={plan.updatedSteps.map((s) => s.id)}
+        pinnedIds={activeChoices.pinnedIds}
+        skippedIds={activeChoices.skippedIds}
         onClose={() => setIsAddModalOpen(false)}
         onAdd={handleAddCustomStep}
+        onToggleCatalogStep={handleToggleCatalogStep}
       />
 
       {/* Screen-reader live region */}
