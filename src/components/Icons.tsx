@@ -250,3 +250,11 @@ export function CheckIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
     </svg>
   );
 }
+
+export function FlagIconFallback({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg className={className} {...BASE}>
+      <path d="M5 3v18M5 4h11l-2.5 4.5L16 13H5" />
+    </svg>
+  );
+}

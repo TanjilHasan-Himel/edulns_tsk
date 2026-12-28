@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   CheckIcon,
   CloseIcon,
   ExternalLinkIcon,
-  FlameIcon,
+  FlagIconFallback,
   LockIcon,
   PinIcon,
   RotateCcwIcon,
@@ -58,6 +58,19 @@ export function RoadmapView({
   for (const step of plan.originalSteps) {
     if (!combinedMap.has(step.id)) combinedMap.set(step.id, step);
   }
+  for (const step of plan.skippedSteps) {
+    if (!combinedMap.has(step.id)) {
+      combinedMap.set(step.id, {
+        ...step,
+        status: 'skipped',
+        pinned: false,
+        reason: 'You chose to skip this step.',
+      });
+    }
+  }
+  for (const step of plan.deferredCustomSteps) {
+    if (!combinedMap.has(step.id)) combinedMap.set(step.id, step);
+  }
 
   const allNodes = Array.from(combinedMap.values());
   const activeTrunkNodes = allNodes.filter((s) => activeById.has(s.id));
@@ -67,384 +80,476 @@ export function RoadmapView({
     plan.updatedSteps[0]?.id ?? null
   );
 
-  useEffect(() => {
-    if (selectedId && combinedMap.has(selectedId)) return;
-    setSelectedId(plan.updatedSteps[0]?.id ?? allNodes[0]?.id ?? null);
-  }, [plan, selectedId]);
+  const effectiveSelectedId =
+    selectedId && combinedMap.has(selectedId)
+      ? selectedId
+      : (plan.updatedSteps[0]?.id ?? allNodes[0]?.id ?? null);
 
-  const selectedNode = selectedId ? combinedMap.get(selectedId) ?? null : null;
+  const selectedNode = effectiveSelectedId
+    ? combinedMap.get(effectiveSelectedId) ?? null
+    : null;
   const selectedIsActive = selectedNode ? activeById.has(selectedNode.id) : false;
   const selectedSchedule = selectedNode
     ? plan.scheduleByStepId[selectedNode.id]
     : undefined;
 
-  const getBranchChips = (step: PlannedStep) => {
-    const sched = plan.scheduleByStepId[step.id];
-    if (!sched) return [];
-    return sched.days.flatMap((d) =>
-      d.topics.map((t) => ({
-        ...t,
-        day: d.day,
-      }))
-    );
-  };
+  const progressPercent =
+    plan.totalSteps > 0 ? Math.round((plan.doneSteps / plan.totalSteps) * 100) : 0;
 
   return (
     <div className="space-y-4">
-      {/* Legend */}
-      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-xl border border-line bg-field/65 px-3 py-2 text-[11px] text-muted font-mono-label">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm border-2 border-ink bg-lime" />
-          Core / New milestone
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm border border-dashed border-[#c7b382] bg-[#f8f1df]" />
-          Paused / Pruned
-        </span>
+      {/* Calm, scannable legend — color never carries meaning alone */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-line bg-field/70 px-3.5 py-2 text-[11.5px] text-muted font-mono-label">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-ink" />
-          Sub-topic done
+          Trunk step
         </span>
-        <span className="w-full text-[10px] text-muted/90 sm:ml-auto sm:w-auto sm:text-[11px]">
-          roadmap.sh × Sacred Timeline · select any node
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full border border-ink bg-lime" />
+          Added / Done
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm border border-dashed border-amber-bar bg-amber-bg" />
+          Paused / Skipped
+        </span>
+        <span className="w-full text-[11px] text-muted sm:ml-auto sm:w-auto">
+          Check sub-topics in order (Day 1 → N)
         </span>
       </div>
 
-      {/* roadmap.sh-style center spine + Loki branching timeline */}
-      <div className="relative overflow-hidden rounded-2xl border border-line bg-dark p-4 text-paper sm:p-6">
-        {/* Subtle blueprint dot grid */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.06]"
-          style={{
-            backgroundImage:
-              'linear-gradient(to right, #d9fa79 1px, transparent 1px), linear-gradient(to bottom, #d9fa79 1px, transparent 1px)',
-            backgroundSize: '32px 32px',
-          }}
-        />
-
-        <div className="relative">
-          {/* Origin Node */}
-          <div className="glass-dark mx-auto flex max-w-xl flex-col items-center rounded-2xl px-4 py-3 text-center">
-            <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-lime font-mono-label">
-              <FlameIcon className="h-3.5 w-3.5 shrink-0" filled />
-              <span className="whitespace-nowrap">Timeline origin</span>
-              <span aria-hidden="true">·</span>
-              <span className="whitespace-nowrap">{formatHours(plan.dailyHours)} / day</span>
-            </span>
-            <span className="mt-1 font-display text-[15px] font-bold leading-snug text-paper sm:text-[16px]">
-              {profile.name} — {profile.skills.join(' · ')}
-            </span>
+      {/* Connected Trunk-to-Subtopic Journey Map (high readability, WCAG AA+) */}
+      <div className="rounded-2xl border border-line bg-dark p-4 text-paper sm:p-6">
+        {/* Origin Header */}
+        <div className="flex flex-col gap-3 rounded-xl border border-white/15 bg-[#1b221a] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-[10.5px] font-medium uppercase tracking-[0.14em] text-lime font-mono-label">
+              Start · {formatHours(plan.dailyHours)}/day pace
+            </p>
+            <h3 className="mt-1 font-display text-[17px] font-bold text-paper">
+              {profile.name}
+              <span className="ml-2 font-sans text-[13px] font-normal text-[#cfd6c9]">
+                {profile.skills.join(' · ')}
+              </span>
+            </h3>
           </div>
 
-          {/* Center Spine Stem */}
-          <div className="mx-auto h-6 w-0.5 bg-lime" aria-hidden="true" />
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="text-right font-mono-label">
+              <span className="block text-[12px] font-semibold text-lime tabular-nums">
+                {plan.doneSteps}/{plan.totalSteps} done
+              </span>
+              <span className="block text-[10.5px] text-[#cfd6c9] tabular-nums">
+                ~{plan.estimatedDays} study {plan.estimatedDays === 1 ? 'day' : 'days'}
+              </span>
+            </div>
+            <div
+              className="h-2 w-20 overflow-hidden rounded-full bg-white/15"
+              role="progressbar"
+              aria-valuenow={progressPercent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Timeline step completion"
+            >
+              <div
+                className="h-full rounded-full bg-lime transition-all duration-300"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          </div>
+        </div>
 
-          {/* Milestones stacked along center spine with left/right dotted sub-topic branches */}
-          <div className="space-y-0">
-            {activeTrunkNodes.map((step, idx) => {
-              const isSelected = selectedId === step.id;
-              const isDone = doneSet.has(step.id);
-              const isNew = step.status === 'added' || step.status === 'custom';
-              const sched = plan.scheduleByStepId[step.id];
-              const chips = getBranchChips(step);
-              const leftChips = chips.filter((_, i) => i % 2 === 0);
-              const rightChips = chips.filter((_, i) => i % 2 === 1);
+        {/* Active Ordered Trunk → Sequential Day Branches */}
+        <div className="mt-5">
+          {activeTrunkNodes.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-white/25 bg-white/5 px-4 py-8 text-center text-[13px] text-[#cfd6c9]">
+              No active steps on your timeline. Restore a skipped step below or add one with{' '}
+              <strong className="text-paper">+ Add my step</strong>.
+            </div>
+          ) : (
+            <ol className="relative space-y-5">
+              {/* Continuous vertical spine connecting every milestone node */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-[17px] top-4 bottom-4 w-0.5 bg-lime/45"
+              />
 
-              return (
-                <div key={step.id} className="flex flex-col items-center">
-                  {idx > 0 && (
-                    <div className="h-6 w-0.5 bg-lime/80" aria-hidden="true" />
-                  )}
+              {activeTrunkNodes.map((step, idx) => {
+                const isSelected = effectiveSelectedId === step.id;
+                const isDone = doneSet.has(step.id);
+                const isNew = step.status === 'added' || step.status === 'custom';
+                const sched = plan.scheduleByStepId[step.id];
+                const stepResources =
+                  resourcesByStepId[step.id] ?? step.resources ?? [];
+                const dayTopics = sched
+                  ? sched.days.flatMap((d) =>
+                      d.topics.map((t) => ({ ...t, day: d.day }))
+                    )
+                  : [];
 
-                  {/* Desktop 3-col roadmap.sh row: [Left sub-topics] -··- [CENTER MILESTONE] -··- [Right sub-topics] */}
-                  <div className="grid w-full grid-cols-1 items-center gap-2.5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-0">
-                    {/* Left dotted sub-topics (Desktop) */}
-                    <div className="hidden flex-col items-end gap-1.5 md:flex">
-                      {leftChips.map((chip) => {
-                        const chipDone = doneTopicSet.has(chip.id);
-                        return (
-                          <div key={chip.id} className="flex items-center">
-                            <button
-                              type="button"
-                              onClick={() => onToggleDoneTopic(chip.id)}
-                              className={`spring-btn flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-left text-[11.5px] font-medium ${
-                                chipDone
-                                  ? 'border-lime/70 bg-lime/20 text-lime line-through opacity-85'
-                                  : 'border-white/18 bg-[#2a3327] text-paper hover:border-lime/60'
+                return (
+                  <li key={step.id} className="relative flex gap-3.5 sm:gap-4">
+                    {/* Spine milestone index marker */}
+                    <span
+                      aria-hidden="true"
+                      className={`relative z-10 mt-3 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 font-mono-label text-[12px] font-bold transition ${
+                        isDone
+                          ? 'border-lime bg-lime text-ink'
+                          : isNew
+                            ? 'border-lime bg-[#253220] text-lime'
+                            : 'border-white/70 bg-paper text-ink'
+                      }`}
+                    >
+                      {isDone ? <CheckIcon className="h-4 w-4" /> : String(idx + 1).padStart(2, '0')}
+                    </span>
+
+                    {/* Right connected milestone + sequential sub-topic branch tree */}
+                    <div className="min-w-0 flex-1 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1.15fr)] lg:items-start lg:gap-0">
+                      {/* Milestone Card */}
+                      <div
+                        className={`rounded-xl border p-3.5 transition ${
+                          isDone
+                            ? 'border-lime/55 bg-[#293426] text-paper'
+                            : isNew
+                              ? 'border-lime/80 bg-[#f1fbcf] text-ink'
+                              : 'border-line bg-paper text-ink'
+                        } ${isSelected ? 'ring-2 ring-lime ring-offset-2 ring-offset-dark' : ''}`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedId(step.id)}
+                          aria-pressed={isSelected}
+                          className="w-full text-left"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] font-mono-label ${
+                                isDone
+                                  ? 'bg-lime/20 text-lime'
+                                  : isNew
+                                    ? 'bg-ink/10 text-ink'
+                                    : 'bg-field text-sage-ink'
                               }`}
                             >
-                              <span
-                                className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border ${
-                                  chipDone
-                                    ? 'border-lime bg-lime text-ink'
-                                    : 'border-white/40'
-                                }`}
-                              >
-                                {chipDone && <CheckIcon className="h-2.5 w-2.5" />}
-                              </span>
-                              <span className="truncate max-w-[165px]">
-                                D{chip.day}: {chip.title}
-                              </span>
-                            </button>
-                            <span
-                              aria-hidden="true"
-                              className="h-0 w-7 border-t-2 border-dotted border-lime/55"
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
+                              {isDone
+                                ? 'Done'
+                                : step.status === 'custom'
+                                  ? 'Your step'
+                                  : step.status === 'added'
+                                    ? 'Added'
+                                    : 'Core'}
+                            </span>
 
-                    {/* Center Spine Milestone Node (roadmap.sh yellow-lime / crisp box) */}
-                    <div className="relative flex flex-col items-center">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedId(step.id)}
-                        className={`spring-btn relative w-full rounded-xl border-2 px-4 py-3 text-center md:w-[238px] ${
-                          isDone
-                            ? 'border-lime/70 bg-[#2c3828] text-paper'
-                            : isNew
-                              ? 'border-lime bg-lime text-ink shadow-[0_0_24px_rgba(217,250,121,0.2)]'
-                              : 'border-[#d9fa79]/85 bg-paper text-ink shadow-[0_6px_18px_rgba(0,0,0,0.25)]'
-                        } ${isSelected ? 'ring-2 ring-white/90 ring-offset-2 ring-offset-dark' : ''}`}
-                      >
-                        <div className="flex items-center justify-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] font-mono-label">
-                          {isDone ? (
-                            <span className="inline-flex items-center gap-0.5 text-lime">
+                            <span
+                              className={`inline-flex items-center gap-1 text-[11px] font-mono-label tabular-nums ${
+                                isDone ? 'text-[#cfd6c9]' : 'text-muted'
+                              }`}
+                            >
+                              {step.pinned && (
+                                <PinIcon
+                                  className={`h-3 w-3 ${isDone ? 'text-lime' : 'text-ink'}`}
+                                  filled
+                                />
+                              )}
+                              {formatHours(step.hours)}
+                              {sched ? ` · ${sched.totalDays}d` : ''}
+                            </span>
+                          </div>
+
+                          <span
+                            className={`mt-2 block font-display text-[15px] font-bold leading-snug ${
+                              isDone ? 'line-through text-paper/85' : ''
+                            }`}
+                          >
+                            {step.title}
+                          </span>
+
+                          <p
+                            className={`mt-1 text-[12px] leading-snug ${
+                              isDone ? 'text-[#cfd6c9]' : 'text-muted'
+                            }`}
+                          >
+                            {step.reason}
+                          </p>
+                        </button>
+
+                        {/* Clean inline card footer — never overlaps spine */}
+                        <div
+                          className={`mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 ${
+                            isDone ? 'border-white/15' : 'border-line'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={disabled}
+                              aria-pressed={isDone}
+                              onClick={() => onToggleDoneStep(step.id)}
+                              className={`spring-btn inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-semibold ${
+                                isDone
+                                  ? 'border-lime bg-lime text-ink'
+                                  : 'border-line bg-paper text-ink hover:border-ink'
+                              }`}
+                            >
                               <CheckIcon className="h-3 w-3" />
                               Done
+                            </button>
+                            <button
+                              type="button"
+                              disabled={disabled}
+                              aria-pressed={step.pinned}
+                              onClick={() => onTogglePin(step.id)}
+                              className={`spring-btn inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-semibold ${
+                                step.pinned
+                                  ? 'border-ink bg-lime text-ink'
+                                  : isDone
+                                    ? 'border-white/25 bg-transparent text-paper hover:bg-white/10'
+                                    : 'border-line bg-paper text-ink hover:border-ink'
+                              }`}
+                            >
+                              <PinIcon className="h-3 w-3" filled={step.pinned} />
+                              {step.pinned ? 'Pinned' : 'Pin'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={disabled}
+                              onClick={() => onSkip(step.id)}
+                              className={`spring-btn inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium ${
+                                isDone
+                                  ? 'text-[#e5c07b] hover:bg-white/10'
+                                  : 'text-muted hover:bg-field hover:text-ink'
+                              }`}
+                            >
+                              <CloseIcon className="h-3 w-3" />
+                              Skip
+                            </button>
+                          </div>
+
+                          {(step.url || stepResources.length > 0) && (
+                            <span
+                              className={`inline-flex items-center gap-1 text-[11px] font-mono-label ${
+                                isDone ? 'text-lime' : 'text-sage-ink'
+                              }`}
+                            >
+                              <ExternalLinkIcon className="h-3 w-3" />
+                              {stepResources.length > 0
+                                ? `${stepResources.length} ${stepResources.length === 1 ? 'link' : 'links'}`
+                                : 'Guide'}
                             </span>
-                          ) : (
-                            <span className={isNew ? 'text-ink/80' : 'text-sage-ink'}>
-                              {step.status === 'custom'
-                                ? 'Your step'
-                                : step.status === 'added'
-                                  ? 'New branch'
-                                  : 'Core step'}
-                            </span>
-                          )}
-                          {step.pinned && (
-                            <PinIcon
-                              className={`h-3 w-3 ${isDone ? 'text-lime' : 'text-ink'}`}
-                              filled
-                            />
                           )}
                         </div>
+                      </div>
 
-                        <span
-                          className={`mt-1 block font-display text-[14px] font-extrabold leading-snug ${
-                            isDone ? 'line-through text-paper/85' : ''
-                          }`}
-                        >
-                          {step.title}
-                        </span>
+                      {/* Real crisp SVG curved branch connector (Desktop) */}
+                      {dayTopics.length > 0 && (
+                        <div className="hidden items-center justify-center lg:flex" aria-hidden="true">
+                          <svg width="36" height="44" viewBox="0 0 36 44" fill="none">
+                            <path
+                              d="M 0 22 C 16 22, 18 22, 36 22"
+                              stroke="#d9fa79"
+                              strokeOpacity="0.65"
+                              strokeWidth="2"
+                              strokeDasharray="4 4"
+                            />
+                            <circle cx="2" cy="22" r="3" fill="#d9fa79" />
+                            <circle cx="34" cy="22" r="2.5" fill="#d9fa79" fillOpacity="0.8" />
+                          </svg>
+                        </div>
+                      )}
 
-                        <span
-                          className={`mt-0.5 block text-[11px] font-mono-label tabular-nums ${
-                            isDone
-                              ? 'text-[#cfd6c9]'
-                              : isNew
-                                ? 'text-ink/75'
-                                : 'text-muted'
-                          }`}
-                        >
-                          {formatHours(step.hours)} · {sched ? `${sched.totalDays}d` : ''}
-                        </span>
-                      </button>
-
-                      {/* Inline roadmap.sh-style quick action bar on selected node */}
-                      {isSelected && (
-                        <div className="animate-pop-in mt-2 inline-flex items-center gap-1 rounded-full border border-white/20 bg-[#1a2019]/95 px-2 py-1 shadow-xl">
-                          <button
-                            type="button"
-                            disabled={disabled}
-                            onClick={() => onToggleDoneStep(step.id)}
-                            className={`spring-btn inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                              isDone ? 'bg-lime text-ink' : 'text-paper hover:bg-white/10'
-                            }`}
-                          >
-                            <CheckIcon className="h-3 w-3" />
-                            Done
-                          </button>
-                          <button
-                            type="button"
-                            disabled={disabled}
-                            onClick={() => onTogglePin(step.id)}
-                            className={`spring-btn inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                              step.pinned ? 'bg-lime text-ink' : 'text-paper hover:bg-white/10'
-                            }`}
-                          >
-                            <PinIcon className="h-3 w-3" filled={step.pinned} />
-                            {step.pinned ? 'Pinned' : 'Pin'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={disabled}
-                            onClick={() => onSkip(step.id)}
-                            className="spring-btn inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-[#e5c07b] hover:bg-white/10"
-                          >
-                            <CloseIcon className="h-3 w-3" />
-                            Skip
-                          </button>
+                      {/* Sequential Day 1 → N Sub-topic Branch List (NO truncation!) */}
+                      {dayTopics.length > 0 && (
+                        <div className="ml-2 space-y-1.5 border-l-2 border-dotted border-lime/55 pl-3 lg:ml-0 lg:border-l-2 lg:pl-3">
+                          {dayTopics.map((topic) => {
+                            const checked = doneTopicSet.has(topic.id);
+                            return (
+                              <button
+                                key={topic.id}
+                                type="button"
+                                aria-pressed={checked}
+                                onClick={() => onToggleDoneTopic(topic.id)}
+                                className={`spring-btn flex w-full items-start gap-2 rounded-lg border px-2.5 py-2 text-left ${
+                                  checked
+                                    ? 'border-lime/55 bg-lime/15 text-lime'
+                                    : 'border-white/15 bg-[#283125] text-paper hover:border-lime/55 hover:bg-[#303b2c]'
+                                }`}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                                    checked
+                                      ? 'border-lime bg-lime text-ink'
+                                      : 'border-white/40 bg-transparent'
+                                  }`}
+                                >
+                                  {checked && <CheckIcon className="h-2.5 w-2.5" />}
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span
+                                    className={`block text-[12.5px] font-medium leading-snug ${
+                                      checked ? 'line-through text-lime/90' : 'text-paper'
+                                    }`}
+                                  >
+                                    <span className="mr-1.5 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-lime no-underline font-mono-label">
+                                      Day {topic.day}
+                                    </span>
+                                    {topic.title}
+                                    {topic.partLabel && (
+                                      <span className="ml-1.5 text-[10.5px] text-[#cfd6c9] font-mono-label">
+                                        ({topic.partLabel})
+                                      </span>
+                                    )}
+                                  </span>
+                                </span>
+                                <span className="shrink-0 pt-0.5 text-[10.5px] text-[#cfd6c9] font-mono-label tabular-nums">
+                                  {formatHours(topic.hours)}
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </div>
 
-                    {/* Right dotted sub-topics (Desktop) */}
-                    <div className="hidden flex-col items-start gap-1.5 md:flex">
-                      {rightChips.map((chip) => {
-                        const chipDone = doneTopicSet.has(chip.id);
-                        return (
-                          <div key={chip.id} className="flex items-center">
-                            <span
-                              aria-hidden="true"
-                              className="h-0 w-7 border-t-2 border-dotted border-lime/55"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => onToggleDoneTopic(chip.id)}
-                              className={`spring-btn flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-left text-[11.5px] font-medium ${
-                                chipDone
-                                  ? 'border-lime/70 bg-lime/20 text-lime line-through opacity-85'
-                                  : 'border-white/18 bg-[#2a3327] text-paper hover:border-lime/60'
-                              }`}
-                            >
-                              <span
-                                className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border ${
-                                  chipDone
-                                    ? 'border-lime bg-lime text-ink'
-                                    : 'border-white/40'
-                                }`}
-                              >
-                                {chipDone && <CheckIcon className="h-2.5 w-2.5" />}
-                              </span>
-                              <span className="truncate max-w-[165px]">
-                                D{chip.day}: {chip.title}
-                              </span>
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
+        {/* Paused / Pruned Timeline Branch */}
+        {prunedNodes.length > 0 && (
+          <div className="mt-6 rounded-xl border border-dashed border-[#d9a648]/65 bg-[#1b221a] p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-label">
+              <span className="uppercase tracking-[0.1em] text-[#f0cb84]">
+                Paused / Skipped Branch ({prunedNodes.length} saved)
+              </span>
+              <span className="text-[#cfd6c9]">Saved so nothing is lost</span>
+            </div>
 
-                    {/* Mobile compact sub-topic dotted list */}
-                    {chips.length > 0 && (
-                      <div className="ml-4 space-y-1.5 border-l-2 border-dotted border-lime/50 pl-3 md:hidden">
-                        {chips.map((chip) => {
-                          const chipDone = doneTopicSet.has(chip.id);
-                          return (
-                            <button
-                              key={chip.id}
-                              type="button"
-                              onClick={() => onToggleDoneTopic(chip.id)}
-                              className={`flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[11.5px] font-medium ${
-                                chipDone
-                                  ? 'border-lime/65 bg-lime/15 text-lime line-through'
-                                  : 'border-white/18 bg-[#2a3327] text-paper'
-                              }`}
-                            >
-                              <span
-                                className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border ${
-                                  chipDone ? 'border-lime bg-lime text-ink' : 'border-white/40'
-                                }`}
-                              >
-                                {chipDone && <CheckIcon className="h-2.5 w-2.5" />}
-                              </span>
-                              <span>
-                                D{chip.day}: {chip.title}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Paused / Pruned Timeline Branch */}
-          {prunedNodes.length > 0 && (
-            <div className="mt-6 rounded-xl border border-dashed border-[#d9a648]/60 bg-[#1a2019]/75 p-3.5">
-              <div className="mb-2.5 flex items-center justify-between gap-2 text-[11px] font-mono-label">
-                <span className="uppercase tracking-[0.1em] text-[#e5c07b]">
-                  Paused / Pruned Branch
-                </span>
-                <span className="text-[#cfd6c9]">{prunedNodes.length} saved</span>
-              </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {prunedNodes.map((step) => (
-                  <button
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {prunedNodes.map((step) => {
+                const isSelected = effectiveSelectedId === step.id;
+                return (
+                  <div
                     key={step.id}
-                    type="button"
-                    onClick={() => setSelectedId(step.id)}
-                    className={`spring-btn rounded-xl border border-dashed border-[#d9a648] bg-[#f8f1df] px-3 py-2.5 text-left ${
-                      selectedId === step.id ? 'ring-2 ring-lime' : ''
+                    className={`flex flex-col justify-between gap-2 rounded-xl border border-dashed border-[#d9a648] bg-[#f8f1df] p-3 text-ink transition ${
+                      isSelected ? 'ring-2 ring-lime ring-offset-2 ring-offset-dark' : ''
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono-label">
-                      <span className="rounded bg-[#efe1bc] px-1.5 py-0.5 uppercase text-[#6d490d]">
-                        {step.status === 'skipped' ? 'Pruned · Skipped' : 'Paused · Deferred'}
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => setSelectedId(step.id)}
+                      className="w-full text-left"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-semibold font-mono-label">
+                        <span className="rounded bg-[#efe1bc] px-1.5 py-0.5 uppercase text-[#6d490d]">
+                          {step.status === 'skipped' ? 'Skipped' : 'Deferred'}
+                        </span>
+                        <span className="text-[#6d490d]">{formatHours(step.hours)}</span>
+                      </div>
+                      <span className="mt-1.5 block font-display text-[14px] font-bold text-ink">
+                        {step.title}
                       </span>
-                      <span className="text-[#6d490d]">{formatHours(step.hours)}</span>
-                    </div>
-                    <span className="mt-1.5 block font-display text-[13.5px] font-bold text-ink">
-                      {step.title}
-                    </span>
-                  </button>
-                ))}
+                      <p className="mt-0.5 text-[12px] leading-snug text-[#5e471a]">
+                        {step.reason}
+                      </p>
+                    </button>
+
+                    {step.status === 'skipped' && (
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => onRestore(step.id)}
+                        className="spring-btn inline-flex w-fit items-center gap-1 rounded-md border border-[#c8ab6f] bg-paper px-2.5 py-1 text-[11.5px] font-semibold text-ink hover:bg-white"
+                      >
+                        <RotateCcwIcon className="h-3 w-3" />
+                        Restore step
+                      </button>
+                    )}
+
+                    {step.status === 'deferred' && step.isCustom && (
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => onTogglePin(step.id)}
+                        className="spring-btn inline-flex w-fit items-center gap-1 rounded-md border border-[#c8ab6f] bg-paper px-2.5 py-1 text-[11.5px] font-semibold text-ink hover:bg-white"
+                      >
+                        <PinIcon className="h-3 w-3" />
+                        Pin to route
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Honest 3-State Final Destination Gate */}
+        <div className="mx-auto h-6 w-0.5 bg-lime/55" aria-hidden="true" />
+        <div
+          className={`rounded-2xl border-2 p-4 sm:p-5 transition-all duration-300 ${
+            plan.milestone.achieved
+              ? 'border-lime bg-lime text-ink'
+              : plan.milestone.unlocked
+                ? 'border-lime/55 bg-[#232e1f] text-paper'
+                : 'border-dashed border-[#d9a648]/80 bg-[#25221b] text-paper'
+          }`}
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] font-mono-label">
+                {plan.milestone.achieved ? (
+                  <>
+                    <UnlockIcon className="h-3.5 w-3.5" />
+                    <span>Next gate unlocked</span>
+                  </>
+                ) : plan.milestone.unlocked ? (
+                  <>
+                    <FlagIconFallback className="h-3.5 w-3.5 text-lime" />
+                    <span className="text-lime">Route ready · Finish prerequisites</span>
+                  </>
+                ) : (
+                  <>
+                    <LockIcon className="h-3.5 w-3.5 text-[#f0cb84]" />
+                    <span className="text-[#f0cb84]">Next gate needs prerequisites</span>
+                  </>
+                )}
               </div>
-            </div>
-          )}
 
-          {/* Final Destination / Milestone Unlock Gate */}
-          <div className="mx-auto h-6 w-0.5 border-l-2 border-dashed border-lime/70" aria-hidden="true" />
-          <div
-            className={`mx-auto max-w-lg rounded-2xl border-2 p-4 text-center transition-all duration-300 ${
-              plan.milestone.unlocked
-                ? 'border-lime bg-lime text-ink shadow-[0_0_28px_rgba(217,250,121,0.24)]'
-                : 'glass-dark border-dashed border-white/25 text-paper'
-            }`}
-          >
-            <div className="flex items-center justify-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] font-mono-label">
-              {plan.milestone.unlocked ? (
-                <>
-                  <UnlockIcon className="h-3.5 w-3.5" />
-                  <span>Final destination unlocked</span>
-                </>
-              ) : (
-                <>
-                  <LockIcon className="h-3.5 w-3.5 text-[#e5c07b]" />
-                  <span className="text-[#e5c07b]">Destination locked</span>
-                </>
-              )}
+              <h4 className="mt-1 font-display text-[19px] font-extrabold tracking-[-0.025em]">
+                {profile.goal}
+              </h4>
+              <p
+                className={`mt-1 text-[12.5px] ${
+                  plan.milestone.achieved ? 'text-ink/85' : 'text-[#cfd6c9]'
+                }`}
+              >
+                Next milestone: <strong>{plan.milestone.title}</strong> — {plan.milestone.reason}
+              </p>
             </div>
 
-            <h4 className="mt-1.5 font-display text-[18px] font-extrabold tracking-[-0.025em]">
-              {profile.goal}
-            </h4>
-            <p
-              className={`mt-1 text-[12px] font-medium ${
-                plan.milestone.unlocked ? 'text-ink/85' : 'text-lime/90'
-              }`}
-            >
-              Next gate: {plan.milestone.title}
-            </p>
-            <p
-              className={`mt-0.5 text-[11px] font-mono-label tabular-nums ${
-                plan.milestone.unlocked ? 'text-ink/75' : 'text-[#cfd6c9]'
-              }`}
-            >
-              {plan.milestone.completedHours} / {plan.milestone.requiredHours}h prerequisite ·{' '}
-              {plan.milestone.reason}
-            </p>
+            {plan.milestone.url && (
+              <a
+                href={plan.milestone.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`spring-btn inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-[12px] font-semibold ${
+                  plan.milestone.achieved
+                    ? 'border-ink/25 bg-ink text-lime'
+                    : 'border-white/25 bg-white/10 text-paper hover:bg-white/20'
+                }`}
+              >
+                Explore roadmap
+                <ExternalLinkIcon className="h-3.5 w-3.5" />
+              </a>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Liquid Glass Node Inspector + Resources + Day 1..N Sub-Tree */}
+      {/* Selected Step Detail Inspector (Resources + Full Day Outcomes) */}
       {selectedNode && (
         <div
           key={selectedNode.id}
@@ -452,8 +557,11 @@ export function RoadmapView({
         >
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
             <div className="min-w-0">
+              <p className="text-[10.5px] font-medium uppercase tracking-[0.1em] text-muted font-mono-label">
+                Selected step details &amp; resources
+              </p>
               <h4
-                className={`font-display text-[17px] font-bold ${
+                className={`mt-1 font-display text-[17px] font-bold ${
                   doneSet.has(selectedNode.id) ? 'line-through text-muted' : 'text-ink'
                 }`}
               >
@@ -470,52 +578,36 @@ export function RoadmapView({
                   rel="noopener noreferrer"
                   className="spring-btn inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-line bg-paper px-3 py-1.5 text-[12px] font-semibold text-ink hover:border-line-strong"
                 >
-                  Guide
+                  Open guide
                   <ExternalLinkIcon className="h-3.5 w-3.5" />
                 </a>
               )}
 
-              {selectedIsActive ? (
-                <>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    aria-pressed={doneSet.has(selectedNode.id)}
-                    onClick={() => onToggleDoneStep(selectedNode.id)}
-                    className={`spring-btn inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-3 py-1.5 text-[12px] font-semibold ${
-                      doneSet.has(selectedNode.id)
-                        ? 'border-ink bg-ink text-lime'
-                        : 'border-line bg-paper text-ink hover:border-line-strong hover:bg-field'
-                    }`}
-                  >
-                    <CheckIcon className="h-3.5 w-3.5" />
-                    {doneSet.has(selectedNode.id) ? 'Done' : 'Mark done'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => onTogglePin(selectedNode.id)}
-                    className={`spring-btn inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-3 py-1.5 text-[12px] font-semibold ${
-                      selectedNode.pinned
-                        ? 'border-ink bg-lime text-ink'
-                        : 'border-line bg-paper text-ink hover:border-line-strong hover:bg-field'
-                    }`}
-                  >
-                    <PinIcon className="h-3.5 w-3.5" filled={selectedNode.pinned} />
-                    {selectedNode.pinned ? 'Pinned' : 'Pin'}
-                  </button>
-                </>
-              ) : selectedNode.status === 'skipped' ? (
+              {!selectedIsActive && selectedNode.status === 'skipped' && (
                 <button
                   type="button"
                   disabled={disabled}
                   onClick={() => onRestore(selectedNode.id)}
-                  className="spring-btn inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-line bg-paper px-3 py-1.5 text-[12px] font-semibold text-ink hover:border-line-strong hover:bg-field"
+                  className="spring-btn inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-line bg-paper px-3 py-1.5 text-[12px] font-semibold text-ink hover:border-line-strong"
                 >
                   <RotateCcwIcon className="h-3.5 w-3.5" />
                   Restore step
                 </button>
-              ) : null}
+              )}
+
+              {!selectedIsActive &&
+                selectedNode.status === 'deferred' &&
+                selectedNode.isCustom && (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => onTogglePin(selectedNode.id)}
+                    className="spring-btn inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-line bg-paper px-3 py-1.5 text-[12px] font-semibold text-ink hover:border-line-strong"
+                  >
+                    <PinIcon className="h-3.5 w-3.5" />
+                    Pin to route
+                  </button>
+                )}
             </div>
           </div>
 

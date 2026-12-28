@@ -10,7 +10,7 @@ export const STUDY_DAYS_PER_WEEK = 6;
 export const MIN_DAILY_HOURS = 0.5;
 export const MAX_DAILY_HOURS = 6;
 
-function roundHalf(value: number): number {
+export function roundHalf(value: number): number {
   return Math.round(value * 2) / 2;
 }
 
@@ -101,41 +101,53 @@ export function evaluateMilestone(
   allKnownSteps: LearningStep[],
   completedStepIds: string[] = []
 ): MilestoneState {
-  const readyIds = new Set([
-    ...activeSteps.map((s) => s.id),
-    ...completedStepIds,
-  ]);
+  const doneSet = new Set(completedStepIds);
+  const readyIds = new Set([...activeSteps.map((s) => s.id), ...completedStepIds]);
   const titleById = new Map(allKnownSteps.map((s) => [s.id, s.title]));
 
+  const seenReqIds = new Set<string>();
+  const reqSteps: LearningStep[] = [];
+  for (const step of allKnownSteps) {
+    if (spec.requiresStepIds.includes(step.id) && !seenReqIds.has(step.id)) {
+      seenReqIds.add(step.id);
+      reqSteps.push(step);
+    }
+  }
   const missingIds = spec.requiresStepIds.filter((id) => !readyIds.has(id));
-  const matchedHours = allKnownSteps
-    .filter((s) => spec.requiresStepIds.includes(s.id) && readyIds.has(s.id))
+  const matchedHours = reqSteps
+    .filter((s) => readyIds.has(s.id))
+    .reduce((sum, s) => sum + s.hours, 0);
+  const doneHours = reqSteps
+    .filter((s) => doneSet.has(s.id))
     .reduce((sum, s) => sum + s.hours, 0);
 
   const requiredHours =
-    spec.minHours ??
-    allKnownSteps
-      .filter((s) => spec.requiresStepIds.includes(s.id))
-      .reduce((sum, s) => sum + s.hours, 0);
+    spec.minHours ?? reqSteps.reduce((sum, s) => sum + s.hours, 0);
 
-  const meetsHours = matchedHours >= requiredHours;
-  const unlocked = missingIds.length === 0 && meetsHours;
+  const unlocked = missingIds.length === 0 && matchedHours >= requiredHours;
+  const achieved =
+    spec.requiresStepIds.every((id) => doneSet.has(id)) &&
+    doneHours >= requiredHours;
 
   const missingNames = missingIds
     .map((id) => titleById.get(id) ?? id)
     .join(' & ');
 
-  const reason = unlocked
-    ? `Unlocked — ${formatHours(matchedHours)} prerequisite route is active or done.`
-    : missingNames
-      ? `Complete or keep ${missingNames} (${formatHours(matchedHours)}/${formatHours(requiredHours)}) to unlock.`
-      : `Needs ${formatHours(requiredHours)} active or completed hours (${formatHours(matchedHours)} counted).`;
+  const reason = achieved
+    ? `Completed ${formatHours(doneHours)} of prerequisites — ready to begin.`
+    : unlocked
+      ? `All prerequisite steps are on your route (${formatHours(doneHours)}/${formatHours(requiredHours)} finished).`
+      : missingNames
+        ? `Keep or finish ${missingNames} (${formatHours(matchedHours)}/${formatHours(requiredHours)}) to prepare this gate.`
+        : `Needs ${formatHours(requiredHours)} prerequisite hours (${formatHours(matchedHours)} counted).`;
 
   return {
     ...spec,
     unlocked,
+    achieved,
     reason,
     completedHours: matchedHours,
+    doneHours,
     requiredHours,
   };
 }

@@ -104,8 +104,10 @@ export interface MilestoneSpec {
 
 export interface MilestoneState extends MilestoneSpec {
   unlocked: boolean;
+  achieved: boolean;
   reason: string;
   completedHours: number;
+  doneHours: number;
   requiredHours: number;
 }
 
@@ -169,6 +171,7 @@ export interface PlanResult {
   originalSteps: PlannedStep[];
   updatedSteps: PlannedStep[];
   skippedSteps: LearningStep[];
+  deferredCustomSteps: PlannedStep[];
   scheduleByStepId: Record<string, SubtreeSchedule>;
   milestone: MilestoneState;
   counts: PlanCounts;
