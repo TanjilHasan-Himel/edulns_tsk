@@ -1,13 +1,25 @@
-import { CalendarIcon, CheckIcon, FlameIcon } from '../../components/Icons';
+import { useState } from 'react';
+import {
+  CalendarIcon,
+  CheckIcon,
+  CloseIcon,
+  ExternalLinkIcon,
+  FlameIcon,
+  PlusIcon,
+} from '../../components/Icons';
+import { sanitizeResourceUrl } from '../../engine/enrichCustomStep';
 import { formatHours } from '../../engine/scheduleSubtree';
-import type { SubtreeSchedule } from '../../types/plan';
+import type { StepResource, SubtreeSchedule } from '../../types/plan';
 
 interface SubtreeDrawerProps {
   schedule: SubtreeSchedule;
   isOpen: boolean;
   accent?: 'default' | 'sage';
   completedTopicIds?: string[];
+  resources?: StepResource[];
   onToggleDoneTopic?: (topicId: string) => void;
+  onAddResource?: (stepId: string, resource: StepResource) => void;
+  onRemoveResource?: (stepId: string, resourceId: string) => void;
 }
 
 export function SubtreeDrawer({
@@ -15,11 +27,38 @@ export function SubtreeDrawer({
   isOpen,
   accent = 'default',
   completedTopicIds = [],
+  resources = [],
   onToggleDoneTopic,
+  onAddResource,
+  onRemoveResource,
 }: SubtreeDrawerProps) {
+  const [addingRes, setAddingRes] = useState(false);
+  const [resLabel, setResLabel] = useState('');
+  const [resUrl, setResUrl] = useState('');
+  const [resError, setResError] = useState('');
+
   const doneSet = new Set(completedTopicIds);
   const allChunks = schedule.days.flatMap((d) => d.topics);
   const doneCount = allChunks.filter((t) => doneSet.has(t.id)).length;
+
+  const handleSaveResource = (e: React.FormEvent) => {
+    e.preventDefault();
+    const safeUrl = sanitizeResourceUrl(resUrl);
+    if (!safeUrl) {
+      setResError('Enter a valid https:// or http:// link.');
+      return;
+    }
+    const label = resLabel.trim() || safeUrl.replace(/^https?:\/\//, '').slice(0, 32);
+    onAddResource?.(schedule.stepId, {
+      id: `res-${Date.now()}`,
+      label,
+      url: safeUrl,
+    });
+    setResLabel('');
+    setResUrl('');
+    setResError('');
+    setAddingRes(false);
+  };
 
   return (
     <div
@@ -95,7 +134,7 @@ export function SubtreeDrawer({
                         tabIndex={isOpen ? 0 : -1}
                         aria-pressed={checked}
                         onClick={() => onToggleDoneTopic?.(topic.id)}
-                        className={`flex w-full items-start gap-2 rounded-lg border px-2.5 py-1.5 text-left transition ${
+                        className={`spring-btn flex w-full items-start gap-2 rounded-lg border px-2.5 py-1.5 text-left ${
                           checked
                             ? 'border-line-strong bg-sage-bg/80 opacity-80'
                             : 'border-line/75 bg-paper hover:border-line-strong'
@@ -143,6 +182,109 @@ export function SubtreeDrawer({
               </li>
             ))}
           </ol>
+
+          {/* Saved Resources & Quick Add */}
+          {(resources.length > 0 || onAddResource) && (
+            <div className="mt-3 border-t border-line/80 pt-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-medium uppercase tracking-[0.1em] text-muted font-mono-label">
+                  Resources ({resources.length})
+                </span>
+                {onAddResource && !addingRes && (
+                  <button
+                    type="button"
+                    tabIndex={isOpen ? 0 : -1}
+                    onClick={() => setAddingRes(true)}
+                    className="spring-btn inline-flex items-center gap-1 rounded-md border border-line bg-paper px-2 py-0.5 text-[11px] font-semibold text-ink hover:border-line-strong"
+                  >
+                    <PlusIcon className="h-3 w-3" />
+                    Add link
+                  </button>
+                )}
+              </div>
+
+              {resources.length > 0 && (
+                <ul className="mt-2 flex flex-wrap gap-1.5">
+                  {resources.map((res) => (
+                    <li
+                      key={res.id}
+                      className="inline-flex items-center gap-1 rounded-lg border border-line bg-paper px-2 py-1 text-[11px]"
+                    >
+                      <a
+                        href={res.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        tabIndex={isOpen ? 0 : -1}
+                        className="inline-flex items-center gap-1 font-medium text-ink hover:underline"
+                      >
+                        <ExternalLinkIcon className="h-3 w-3 text-muted" />
+                        <span>{res.label}</span>
+                      </a>
+                      {onRemoveResource && (
+                        <button
+                          type="button"
+                          tabIndex={isOpen ? 0 : -1}
+                          aria-label={`Remove ${res.label}`}
+                          onClick={() => onRemoveResource(schedule.stepId, res.id)}
+                          className="ml-0.5 text-muted hover:text-ink"
+                        >
+                          <CloseIcon className="h-3 w-3" />
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {addingRes && (
+                <form onSubmit={handleSaveResource} className="animate-pop-in mt-2 space-y-1.5">
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      maxLength={40}
+                      value={resLabel}
+                      onChange={(e) => setResLabel(e.target.value)}
+                      placeholder="Label (e.g. YouTube crash course)"
+                      className="rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[12px] text-ink focus:border-ink focus:outline-none"
+                    />
+                    <input
+                      type="url"
+                      value={resUrl}
+                      onChange={(e) => {
+                        setResUrl(e.target.value);
+                        if (resError) setResError('');
+                      }}
+                      placeholder="https://..."
+                      className="rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[12px] text-ink focus:border-ink focus:outline-none"
+                    />
+                  </div>
+                  {resError && (
+                    <p role="alert" className="text-[11px] text-amber-ink">
+                      {resError}
+                    </p>
+                  )}
+                  <div className="flex justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingRes(false);
+                        setResError('');
+                      }}
+                      className="rounded-md px-2 py-1 text-[11px] font-medium text-muted hover:text-ink"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="spring-btn rounded-md bg-lime px-2.5 py-1 font-display text-[11px] font-bold text-ink hover:bg-lime-hover"
+                    >
+                      Save link
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -7,7 +7,11 @@ import {
   PlusIcon,
   RouteIcon,
 } from '../../components/Icons';
-import { enrichCustomStep, matchSafeGuide } from '../../engine/enrichCustomStep';
+import {
+  enrichCustomStep,
+  matchSafeGuide,
+  sanitizeResourceUrl,
+} from '../../engine/enrichCustomStep';
 import { formatHours } from '../../engine/scheduleSubtree';
 import type { LearningStep, StepCategory } from '../../types/plan';
 
@@ -47,6 +51,8 @@ export function AddStepModal({
   const [category, setCategory] = useState<'Practice' | 'Project' | 'New skill'>('Practice');
   const [hours, setHours] = useState(4);
   const [subTopicsText, setSubTopicsText] = useState('');
+  const [resourceLabel, setResourceLabel] = useState('');
+  const [resourceUrl, setResourceUrl] = useState('');
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -89,6 +95,15 @@ export function AddStepModal({
     const safeHours = Math.max(1, Math.min(20, Math.round(hours || 1)));
     const enriched = enrichCustomStep(stepId, cleaned, safeHours, subTopicsText);
 
+    let safeResourceUrl: string | undefined;
+    if (resourceUrl.trim()) {
+      safeResourceUrl = sanitizeResourceUrl(resourceUrl);
+      if (!safeResourceUrl) {
+        setError('Resource link must start with https:// or http://');
+        return;
+      }
+    }
+
     onAdd({
       id: stepId,
       title: cleaned,
@@ -96,7 +111,18 @@ export function AddStepModal({
       hours: safeHours,
       branch: 'custom',
       isCustom: true,
-      url: enriched.url,
+      url: safeResourceUrl ?? enriched.url,
+      resources: safeResourceUrl
+        ? [
+            {
+              id: `res-${Date.now()}`,
+              label:
+                resourceLabel.trim() ||
+                safeResourceUrl.replace(/^https?:\/\//, '').slice(0, 32),
+              url: safeResourceUrl,
+            },
+          ]
+        : undefined,
       subTopics: enriched.subTopics,
       isTemplate: enriched.isTemplate,
     });
@@ -105,6 +131,8 @@ export function AddStepModal({
     setCategory('Practice');
     setHours(4);
     setSubTopicsText('');
+    setResourceLabel('');
+    setResourceUrl('');
     setError('');
     onClose();
   };
@@ -285,6 +313,32 @@ export function AddStepModal({
               <p className="mt-1 text-[11px] text-muted">
                 Comma-separated (max 6). Leave blank for a 3-part custom template (no live AI yet).
               </p>
+            </div>
+
+            <div>
+              <span className="block text-[12px] font-medium uppercase tracking-[0.06em] text-muted font-mono-label">
+                Resource link (optional)
+              </span>
+              <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={resourceLabel}
+                  onChange={(e) => setResourceLabel(e.target.value)}
+                  placeholder="Label (e.g. Official docs)"
+                  className="w-full rounded-xl border border-line bg-paper/80 px-3 py-2 text-[13px] text-ink placeholder:text-muted/70 transition focus:border-ink focus:bg-paper focus:outline-none"
+                />
+                <input
+                  type="url"
+                  value={resourceUrl}
+                  onChange={(e) => {
+                    setResourceUrl(e.target.value);
+                    if (error) setError('');
+                  }}
+                  placeholder="https://..."
+                  className="w-full rounded-xl border border-line bg-paper/80 px-3 py-2 text-[13px] text-ink placeholder:text-muted/70 transition focus:border-ink focus:bg-paper focus:outline-none"
+                />
+              </div>
             </div>
 
             <div

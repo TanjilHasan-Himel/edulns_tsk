@@ -14,6 +14,7 @@ import type {
   DomainTrackId,
   LearningStep,
   LifeUpdateInput,
+  StepResource,
   UserChoices,
   ViewMode,
 } from './types/plan';
@@ -24,6 +25,7 @@ const EMPTY_CHOICES: UserChoices = {
   customSteps: [],
   completedStepIds: [],
   completedTopicIds: [],
+  resourcesByStepId: {},
 };
 
 const INITIAL_CHOICES_BY_TRACK: Record<DomainTrackId, UserChoices> = {
@@ -101,6 +103,14 @@ export default function App() {
 
   const appliedUpdate = appliedByTrack[activeTrackId];
   const activeChoices = choicesByTrack[activeTrackId];
+  const effectiveProfile = useMemo(
+    () => ({
+      ...activeTrack.profile,
+      name: activeChoices.customName || activeTrack.profile.name,
+      goal: activeChoices.customGoal || activeTrack.profile.goal,
+    }),
+    [activeTrack.profile, activeChoices.customName, activeChoices.customGoal]
+  );
 
   const plan = useMemo(
     () => adaptPlan(activeTrack, appliedUpdate, activeChoices),
@@ -269,12 +279,47 @@ export default function App() {
     }));
   };
 
+  const handleUpdateProfile = (name: string, goal: string) => {
+    updateCurrentChoices((prev) => ({
+      ...prev,
+      customName: name || undefined,
+      customGoal: goal || undefined,
+    }));
+    setAnnouncement('Profile name and final destination updated.');
+  };
+
+  const handleAddResource = (stepId: string, resource: StepResource) => {
+    updateCurrentChoices((prev) => ({
+      ...prev,
+      resourcesByStepId: {
+        ...prev.resourcesByStepId,
+        [stepId]: [...(prev.resourcesByStepId[stepId] ?? []), resource],
+      },
+    }));
+    setAnnouncement(`Added resource ${resource.label}.`);
+  };
+
+  const handleRemoveResource = (stepId: string, resourceId: string) => {
+    updateCurrentChoices((prev) => ({
+      ...prev,
+      resourcesByStepId: {
+        ...prev.resourcesByStepId,
+        [stepId]: (prev.resourcesByStepId[stepId] ?? []).filter(
+          (r) => r.id !== resourceId
+        ),
+      },
+    }));
+  };
+
   const handleAddCustomStep = (step: LearningStep) => {
     updateCurrentChoices((prev) => ({
       ...prev,
       customSteps: [...prev.customSteps, step],
       pinnedIds: [step.id, ...prev.pinnedIds],
       skippedIds: prev.skippedIds.filter((id) => id !== step.id),
+      resourcesByStepId: step.resources?.length
+        ? { ...prev.resourcesByStepId, [step.id]: step.resources }
+        : prev.resourcesByStepId,
     }));
     setAppliedByTrack((prev) => ({
       ...prev,
@@ -360,7 +405,10 @@ export default function App() {
               disabled={isUpdating}
               onSelectTrack={handleSelectTrack}
             />
-            <StudentCard profile={activeTrack.profile} />
+            <StudentCard
+              profile={effectiveProfile}
+              onUpdateProfile={handleUpdateProfile}
+            />
             <LifeUpdateForm
               track={activeTrack}
               scenarioId={draftScenarioId}
@@ -380,16 +428,19 @@ export default function App() {
             <SectionLabel index="02" label="Route & timeline" />
             <PlanPanel
               plan={plan}
-              profile={activeTrack.profile}
+              profile={effectiveProfile}
               viewMode={viewMode}
               expandedIds={expandedIds}
               completedStepIds={activeChoices.completedStepIds}
               completedTopicIds={activeChoices.completedTopicIds}
+              resourcesByStepId={activeChoices.resourcesByStepId}
               isUpdating={isUpdating}
               onChangeView={setViewMode}
               onToggleExpand={handleToggleExpand}
               onToggleDoneStep={handleToggleDoneStep}
               onToggleDoneTopic={handleToggleDoneTopic}
+              onAddResource={handleAddResource}
+              onRemoveResource={handleRemoveResource}
               onTogglePin={handleTogglePin}
               onSkip={handleSkip}
               onRestore={handleRestore}
